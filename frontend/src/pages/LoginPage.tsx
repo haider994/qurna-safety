@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ShieldCheck, Globe, AlertCircle, LogIn } from "lucide-react";
+import { Globe, AlertCircle, LogIn } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n/I18nContext";
 import { Button } from "../components/Button";
@@ -47,9 +47,11 @@ export function LoginPage() {
 
         <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-7 shadow-2xl backdrop-blur-md">
           <div className="flex flex-col items-center text-center mb-6">
-            <div className="rounded-2xl bg-indigo-600 p-3 mb-3 shadow-lg">
-              <ShieldCheck size={28} className="text-white" />
-            </div>
+            <img
+              src="/logo.png"
+              alt="WQ1 HSE Project"
+              className="h-24 w-24 object-contain mb-3 drop-shadow-lg"
+            />
             <h1 className="text-xl font-bold text-slate-50">{t("app_name")}</h1>
             <p className="text-xs text-slate-400 mt-1">{t("field_name")}</p>
             <p className="text-sm text-slate-300 mt-3">{t("login_subtitle")}</p>
@@ -84,6 +86,9 @@ export function LoginPage() {
 
         <div className="mt-6 text-center text-xs text-slate-500">
           © {new Date().getFullYear()} {t("field_name")}
+        </div>
+        <div className="mt-1 text-center text-[10px] tracking-wide text-slate-600">
+          By Haider Hashim
         </div>
       </div>
     </div>
