@@ -12,7 +12,6 @@ import {
   Menu,
   X,
   Globe,
-  ShieldCheck,
 } from "lucide-react";
 import clsx from "clsx";
 import { useAuth } from "../context/AuthContext";
@@ -44,7 +43,7 @@ export function Layout() {
           <Menu size={20} />
         </button>
         <div className="flex items-center gap-2">
-          <ShieldCheck size={20} className="text-indigo-400" />
+          <img src="/logo.png" alt="HSE" className="h-8 w-8 object-contain" />
           <div className="font-semibold">{t("app_name")}</div>
         </div>
         <button
@@ -63,11 +62,11 @@ export function Layout() {
           open ? "translate-x-0" : "-translate-x-full rtl:translate-x-full lg:translate-x-0 rtl:lg:translate-x-0"
         )}
       >
-        <div className="flex h-16 items-center justify-between border-b border-slate-800 px-5">
-          <div className="flex items-center gap-2">
-            <div className="rounded-lg bg-indigo-600 p-1.5"><ShieldCheck size={18} className="text-white" /></div>
-            <div>
-              <div className="text-sm font-semibold leading-tight">{t("app_name")}</div>
+        <div className="flex h-20 items-center justify-between border-b border-slate-800 px-5">
+          <div className="flex items-center gap-3">
+            <img src="/logo.png" alt="HSE WQ1" className="h-12 w-12 object-contain shrink-0" />
+            <div className="min-w-0">
+              <div className="text-sm font-semibold leading-tight truncate">{t("app_name")}</div>
               <div className="text-[10px] text-slate-400 leading-tight">{t("app_subtitle")}</div>
             </div>
           </div>
@@ -120,6 +119,9 @@ export function Layout() {
           >
             <Globe size={14} /> {t("lang_switch")}
           </button>
+          <div className="mt-2 text-center text-[10px] tracking-wide text-slate-500">
+            By Haider Hashim
+          </div>
         </div>
       </aside>
 
