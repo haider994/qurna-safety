@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: qurna-safety
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    envVars:
+      - key: DATA_DIR
+        value: /data
+      - key: BOOTSTRAP_ADMIN_USERNAME
+        value: admin
+      - key: BOOTSTRAP_ADMIN_PASSWORD
+        value: admin123
+      - key: CORS_ORIGINS
+        value: "*"
+    disk:
+      name: qurna-data
+      mountPath: /data
+      sizeGB: 1
+    healthCheckPath: /api/health

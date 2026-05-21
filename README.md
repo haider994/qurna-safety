@@ -40,7 +40,7 @@ DATA_DIR=./data uvicorn app.main:app --reload
 The backend runs at http://127.0.0.1:8000. On first run, the admin user is bootstrapped:
 
 - Username: `admin`
-- Password: `ChangeMe!2025` (override with `BOOTSTRAP_ADMIN_PASSWORD` env var)
+- Password: `admin123` (override with `BOOTSTRAP_ADMIN_PASSWORD` env var)
 
 ### Frontend
 
@@ -68,7 +68,7 @@ The backend serves both the API and the SPA from the same origin.
 |---|---|---|
 | `DATA_DIR` | `/data` | Directory for SQLite DB and JWT secret |
 | `BOOTSTRAP_ADMIN_USERNAME` | `admin` | Bootstrap admin username |
-| `BOOTSTRAP_ADMIN_PASSWORD` | `ChangeMe!2025` | Bootstrap admin password (only used if DB is empty) |
+| `BOOTSTRAP_ADMIN_PASSWORD` | `admin123` | Bootstrap admin password (only used if DB is empty) |
 | `CORS_ORIGINS` | `*` | Comma-separated allowed origins, or `*` |
 | `THRESHOLD_NOTICE` | `1` | Violation count → Notice status |
 | `THRESHOLD_WARNING` | `2` | Violation count → Warning status |

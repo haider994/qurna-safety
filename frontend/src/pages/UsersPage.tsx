@@ -3,7 +3,7 @@ import { Plus, Pencil, Trash2 } from "lucide-react";
 import { usersApi } from "../api/endpoints";
 import type { User, UserRole } from "../types";
 import { Button } from "../components/Button";
-import { Input, Select, Switch } from "../components/Input";
+import { Input, PasswordInput, Select, Switch } from "../components/Input";
 import { Modal } from "../components/Modal";
 import { Table, type Column } from "../components/Table";
 import { Badge } from "../components/Badge";
@@ -153,7 +153,7 @@ export function UsersPage() {
       >
         <div className="grid gap-3 md:grid-cols-2">
           <Input label={t("username")} disabled={!!editing} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
-          <Input label={t("password")} type="password" placeholder={editing ? "(leave blank to keep)" : ""} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} hint="Min 8 characters" />
+          <PasswordInput label={t("password")} placeholder={editing ? "(leave blank to keep)" : ""} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} hint="Min 6 characters" />
           <Input label={t("full_name")} value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
           <Input label={t("email")} type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           <Select label={t("role")} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as UserRole })}>

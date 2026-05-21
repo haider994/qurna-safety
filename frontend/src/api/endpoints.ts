@@ -29,6 +29,12 @@ export const usersApi = {
   remove: (id: number) => api.delete(`/api/users/${id}`).then((r) => r.data),
 };
 
+export interface ImportResult {
+  created: number;
+  skipped: Array<{ row: number; name?: string; reason?: string }>;
+  errors: Array<{ row: number; error: string }>;
+}
+
 // ---- Contractors ----
 export const contractorsApi = {
   list: (params?: { q?: string; include_inactive?: boolean }) =>
@@ -39,6 +45,15 @@ export const contractorsApi = {
   update: (id: number, data: Partial<Contractor>) =>
     api.patch<Contractor>(`/api/contractors/${id}`, data).then((r) => r.data),
   remove: (id: number) => api.delete(`/api/contractors/${id}`).then((r) => r.data),
+  importExcel: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api
+      .post<ImportResult>("/api/contractors/import", form, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
+      .then((r) => r.data);
+  },
 };
 
 // ---- Drivers ----
@@ -52,6 +67,15 @@ export const driversApi = {
     api.patch<Driver>(`/api/drivers/${id}`, data).then((r) => r.data),
   remove: (id: number) => api.delete(`/api/drivers/${id}`).then((r) => r.data),
   reinstate: (id: number) => api.post<Driver>(`/api/drivers/${id}/reinstate`).then((r) => r.data),
+  importExcel: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api
+      .post<ImportResult>("/api/drivers/import", form, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
+      .then((r) => r.data);
+  },
 };
 
 // ---- Violation Types ----

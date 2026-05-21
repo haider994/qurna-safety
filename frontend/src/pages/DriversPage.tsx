@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Plus, Search, Pencil, Trash2, FileText, RefreshCw, Download, ShieldCheck } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Plus, Search, Pencil, Trash2, FileText, RefreshCw, Download, ShieldCheck, Upload } from "lucide-react";
 import { contractorsApi, driversApi } from "../api/endpoints";
 import type { Contractor, Driver, DriverStatus } from "../types";
 import { Button } from "../components/Button";
@@ -49,6 +49,35 @@ export function DriversPage() {
 
   const canEdit = user?.role === "admin" || user?.role === "data_entry";
   const isAdmin = user?.role === "admin";
+
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [importing, setImporting] = useState(false);
+
+  async function onFileChosen(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    setImporting(true);
+    try {
+      const r = await driversApi.importExcel(f);
+      const errCount = r.errors?.length || 0;
+      const skipCount = r.skipped?.length || 0;
+      const msg = `Imported ${r.created}. Skipped ${skipCount}. Errors ${errCount}.`;
+      if (errCount > 0) {
+        const firstErr = r.errors[0];
+        show("warning", `${msg} First error (row ${firstErr.row}): ${firstErr.error}`);
+      } else if (skipCount > 0) {
+        show("info", msg);
+      } else {
+        show("success", msg);
+      }
+      await refresh();
+    } catch (err: any) {
+      show("error", err?.response?.data?.detail || "Import failed");
+    } finally {
+      setImporting(false);
+    }
+  }
 
   async function refresh() {
     setLoading(true);
@@ -209,7 +238,7 @@ export function DriversPage() {
           <h1 className="text-2xl font-bold text-slate-50">{t("drivers")}</h1>
           <p className="text-sm text-slate-400">{rows.length} {t("total").toLowerCase()}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <a
             href={apiDownloadUrl("/api/reports/drivers.xlsx")}
             target="_blank"
@@ -218,6 +247,28 @@ export function DriversPage() {
           >
             <Download size={14} /> {t("export_excel")}
           </a>
+          {canEdit && (
+            <>
+              <a
+                href={apiDownloadUrl("/api/drivers/import-template.xlsx")}
+                target="_blank" rel="noreferrer"
+                title={t("download_template")}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-2 text-xs text-slate-100 hover:bg-slate-800"
+              >
+                <FileText size={14} /> {t("download_template")}
+              </a>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".xlsx"
+                className="hidden"
+                onChange={onFileChosen}
+              />
+              <Button variant="secondary" icon={<Upload size={14} />} loading={importing} onClick={() => fileRef.current?.click()}>
+                {t("import_excel")}
+              </Button>
+            </>
+          )}
           {canEdit && (
             <Button icon={<Plus size={16} />} onClick={openCreate}>{t("add_driver")}</Button>
           )}

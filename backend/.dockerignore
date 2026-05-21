@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env
+.env.*
+data/*.db
+data/.jwt_secret
+*.log
+.DS_Store
+.git/

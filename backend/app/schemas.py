@@ -1,12 +1,25 @@
 """Pydantic schemas for request/response."""
-from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
+from typing import Annotated, Optional
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, field_validator
 
 from app.models import DriverStatus, Severity, UserRole
+
+
+def _empty_to_none(v):
+    """Coerce empty / whitespace-only strings to None so optional fields
+    don't fail email/format validation when the frontend sends ''."""
+    if isinstance(v, str) and v.strip() == "":
+        return None
+    return v
+
+
+# Optional email field that accepts "" / "   " as None instead of rejecting.
+OptionalEmail = Annotated[Optional[EmailStr], BeforeValidator(_empty_to_none)]
+# Optional string field that normalizes empty strings to None.
+OptionalStr = Annotated[Optional[str], BeforeValidator(_empty_to_none)]
 
 
 class Token(BaseModel):
@@ -23,22 +36,22 @@ class LoginIn(BaseModel):
 # ---------- Users ----------
 class UserBase(BaseModel):
     username: str = Field(..., min_length=3, max_length=50)
-    email: Optional[EmailStr] = None
+    email: OptionalEmail = None
     full_name: str = ""
     role: UserRole = UserRole.viewer
     is_active: bool = True
 
 
 class UserCreate(UserBase):
-    password: str = Field(..., min_length=8, max_length=128)
+    password: str = Field(..., min_length=6, max_length=128)
 
 
 class UserUpdate(BaseModel):
-    email: Optional[EmailStr] = None
-    full_name: Optional[str] = None
+    email: OptionalEmail = None
+    full_name: OptionalStr = None
     role: Optional[UserRole] = None
     is_active: Optional[bool] = None
-    password: Optional[str] = Field(None, min_length=8, max_length=128)
+    password: Optional[str] = Field(None, min_length=6, max_length=128)
 
 
 class UserOut(UserBase):
@@ -50,11 +63,11 @@ class UserOut(UserBase):
 # ---------- Contractors ----------
 class ContractorBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=160)
-    name_ar: Optional[str] = None
-    contact_person: Optional[str] = None
-    contact_phone: Optional[str] = None
-    contact_email: Optional[EmailStr] = None
-    notes: Optional[str] = None
+    name_ar: OptionalStr = None
+    contact_person: OptionalStr = None
+    contact_phone: OptionalStr = None
+    contact_email: OptionalEmail = None
+    notes: OptionalStr = None
     is_active: bool = True
     is_blacklisted: bool = False
 
@@ -65,11 +78,11 @@ class ContractorCreate(ContractorBase):
 
 class ContractorUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=160)
-    name_ar: Optional[str] = None
-    contact_person: Optional[str] = None
-    contact_phone: Optional[str] = None
-    contact_email: Optional[EmailStr] = None
-    notes: Optional[str] = None
+    name_ar: OptionalStr = None
+    contact_person: OptionalStr = None
+    contact_phone: OptionalStr = None
+    contact_email: OptionalEmail = None
+    notes: OptionalStr = None
     is_active: Optional[bool] = None
     is_blacklisted: Optional[bool] = None
 
@@ -86,14 +99,14 @@ class ContractorOut(ContractorBase):
 # ---------- Drivers ----------
 class DriverBase(BaseModel):
     full_name: str = Field(..., min_length=1, max_length=160)
-    full_name_ar: Optional[str] = None
-    national_id: Optional[str] = None
-    license_number: Optional[str] = None
+    full_name_ar: OptionalStr = None
+    national_id: OptionalStr = None
+    license_number: OptionalStr = None
     license_expiry: Optional[datetime] = None
     defensive_driving_expiry: Optional[datetime] = None
-    nationality: Optional[str] = None
-    phone: Optional[str] = None
-    notes: Optional[str] = None
+    nationality: OptionalStr = None
+    phone: OptionalStr = None
+    notes: OptionalStr = None
     contractor_id: Optional[int] = None
     is_active: bool = True
 
@@ -104,14 +117,14 @@ class DriverCreate(DriverBase):
 
 class DriverUpdate(BaseModel):
     full_name: Optional[str] = Field(None, min_length=1, max_length=160)
-    full_name_ar: Optional[str] = None
-    national_id: Optional[str] = None
-    license_number: Optional[str] = None
+    full_name_ar: OptionalStr = None
+    national_id: OptionalStr = None
+    license_number: OptionalStr = None
     license_expiry: Optional[datetime] = None
     defensive_driving_expiry: Optional[datetime] = None
-    nationality: Optional[str] = None
-    phone: Optional[str] = None
-    notes: Optional[str] = None
+    nationality: OptionalStr = None
+    phone: OptionalStr = None
+    notes: OptionalStr = None
     contractor_id: Optional[int] = None
     is_active: Optional[bool] = None
     is_blacklisted: Optional[bool] = None
