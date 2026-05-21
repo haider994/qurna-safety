@@ -1,0 +1,37 @@
+# fly.toml - Fly.io deployment config for West Qurna Safety
+# Deploy:   flyctl launch --copy-config --no-deploy   (first time, creates app)
+# Update:   flyctl deploy
+
+app = "qurna-safety"
+primary_region = "fra"            # Frankfurt — closest free region to Iraq
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  DATA_DIR = "/data"
+  BOOTSTRAP_ADMIN_USERNAME = "admin"
+  BOOTSTRAP_ADMIN_PASSWORD = "admin123"
+  CORS_ORIGINS = "*"
+
+[mounts]
+  source = "qurna_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/api/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
