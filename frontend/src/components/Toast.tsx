@@ -6,17 +6,40 @@ import clsx from "clsx";
 type ToastType = "success" | "error" | "info" | "warning";
 interface ToastItem { id: number; type: ToastType; text: string; }
 
-interface ToastCtx { show: (type: ToastType, text: string) => void; }
+interface ToastCtx { show: (type: ToastType, text: unknown) => void; }
 const Ctx = createContext<ToastCtx | null>(null);
 
 let counter = 1;
 
+// Coerce any error payload (string | Pydantic 422 array | nested object) into a
+// readable string so the toast can never crash the React tree.
+function toToastString(v: unknown): string {
+  if (typeof v === "string") return v;
+  if (v == null) return "";
+  if (Array.isArray(v)) {
+    return v
+      .map((item) => {
+        if (item && typeof item === "object" && "msg" in (item as object)) {
+          const obj = item as { loc?: unknown[]; msg?: string };
+          const loc = Array.isArray(obj.loc) ? obj.loc.join(".") : "";
+          return loc ? `${loc}: ${obj.msg}` : String(obj.msg ?? "");
+        }
+        return typeof item === "string" ? item : JSON.stringify(item);
+      })
+      .join("; ");
+  }
+  if (typeof v === "object") {
+    try { return JSON.stringify(v); } catch { return String(v); }
+  }
+  return String(v);
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
 
-  const show = useCallback((type: ToastType, text: string) => {
+  const show = useCallback((type: ToastType, text: unknown) => {
     const id = counter++;
-    setItems((prev) => [...prev, { id, type, text }]);
+    setItems((prev) => [...prev, { id, type, text: toToastString(text) }]);
     setTimeout(() => setItems((prev) => prev.filter((t) => t.id !== id)), 4500);
   }, []);
 

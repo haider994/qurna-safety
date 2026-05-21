@@ -1,9 +1,12 @@
 """Driver management endpoints."""
-from __future__ import annotations
 
+import io
+from datetime import datetime
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from fastapi.responses import StreamingResponse
+from openpyxl import Workbook, load_workbook
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
@@ -53,6 +56,172 @@ def list_drivers(
         query = query.filter(Driver.is_active.is_(True))
     rows = query.order_by(Driver.full_name).all()
     return [_to_out(db, d) for d in rows]
+
+
+# ---------------- Excel import (must come BEFORE /{driver_id} routes) ----
+DRIVER_IMPORT_COLUMNS = [
+    "full_name",
+    "full_name_ar",
+    "national_id",
+    "license_number",
+    "license_expiry",        # YYYY-MM-DD
+    "dd_cert_expiry",        # defensive driving cert expiry, YYYY-MM-DD
+    "nationality",
+    "phone",
+    "contractor_name",       # match Contractor.name (case-insensitive)
+    "notes",
+]
+
+
+@router.get("/import-template.xlsx", include_in_schema=False)
+def driver_import_template(_: Annotated[User, Depends(require_any)]):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Drivers"
+    ws.append(DRIVER_IMPORT_COLUMNS)
+    ws.append([
+        "Ali Hussein",
+        "علي حسين",
+        "19850101001",
+        "DL-123456",
+        "2027-06-30",
+        "2026-12-31",
+        "Iraqi",
+        "+9647700000010",
+        "Example Contracting Co.",
+        "Sample notes",
+    ])
+    for col_idx, _name in enumerate(DRIVER_IMPORT_COLUMNS, start=1):
+        ws.column_dimensions[ws.cell(row=1, column=col_idx).column_letter].width = 22
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type=(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ),
+        headers={
+            "Content-Disposition": 'attachment; filename="drivers_template.xlsx"',
+        },
+    )
+
+
+def _parse_date(v):
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    if isinstance(v, datetime):
+        return v
+    s = str(v).strip()
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%Y/%m/%d", "%d-%m-%Y"):
+        try:
+            return datetime.strptime(s, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+@router.post("/import", status_code=status.HTTP_200_OK)
+async def import_drivers(
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    current: Annotated[User, Depends(require_data_entry)],
+    file: UploadFile = File(...),
+):
+    if not file.filename or not file.filename.lower().endswith((".xlsx", ".xlsm")):
+        raise HTTPException(status_code=400, detail="File must be .xlsx")
+
+    try:
+        content = await file.read()
+        wb = load_workbook(io.BytesIO(content), data_only=True)
+        ws = wb.active
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not read workbook: {exc}") from exc
+
+    header_row = next(ws.iter_rows(min_row=1, max_row=1, values_only=True), None)
+    if not header_row:
+        raise HTTPException(status_code=400, detail="Empty workbook")
+    header_map = {str(h).strip().lower(): i for i, h in enumerate(header_row) if h}
+    if "full_name" not in header_map:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Missing required 'full_name' column. Expected headers: "
+                + ", ".join(DRIVER_IMPORT_COLUMNS)
+            ),
+        )
+
+    def cell(row, key):
+        idx = header_map.get(key)
+        if idx is None or idx >= len(row):
+            return None
+        v = row[idx]
+        if v is None:
+            return None
+        if isinstance(v, datetime):
+            return v
+        s = str(v).strip()
+        return s or None
+
+    contractors_by_name = {c.name.lower(): c for c in db.query(Contractor).all()}
+
+    created = 0
+    skipped: list[dict] = []
+    errors: list[dict] = []
+
+    for row_num, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+        if not row or all((v is None or (isinstance(v, str) and not v.strip())) for v in row):
+            continue
+        full_name = cell(row, "full_name")
+        if not full_name:
+            errors.append({"row": row_num, "error": "Missing required 'full_name'"})
+            continue
+        national_id = cell(row, "national_id")
+        license_number = cell(row, "license_number")
+        if national_id and db.query(Driver).filter(Driver.national_id == national_id).first():
+            skipped.append({"row": row_num, "name": full_name, "reason": "duplicate national_id"})
+            continue
+        if license_number and db.query(Driver).filter(Driver.license_number == license_number).first():
+            skipped.append({"row": row_num, "name": full_name, "reason": "duplicate license_number"})
+            continue
+
+        contractor_name = cell(row, "contractor_name")
+        contractor_id = None
+        if contractor_name:
+            c = contractors_by_name.get(contractor_name.lower())
+            if c is None:
+                errors.append({
+                    "row": row_num,
+                    "error": f"contractor_name '{contractor_name}' not found — create the contractor first",
+                })
+                continue
+            contractor_id = c.id
+
+        try:
+            d = Driver(
+                full_name=full_name,
+                full_name_ar=cell(row, "full_name_ar"),
+                national_id=national_id,
+                license_number=license_number,
+                license_expiry=_parse_date(cell(row, "license_expiry")),
+                defensive_driving_expiry=_parse_date(cell(row, "dd_cert_expiry")),
+                nationality=cell(row, "nationality"),
+                phone=cell(row, "phone"),
+                notes=cell(row, "notes"),
+                contractor_id=contractor_id,
+                is_active=True,
+                status=DriverStatus.active,
+            )
+            db.add(d)
+            db.flush()
+            log_action(db, current, "import_create", "driver", d.id, request=request)
+            created += 1
+        except Exception as exc:
+            db.rollback()
+            errors.append({"row": row_num, "error": str(exc)})
+
+    db.commit()
+    return {"created": created, "skipped": skipped, "errors": errors}
 
 
 @router.get("/{driver_id}", response_model=DriverOut)
@@ -184,3 +353,6 @@ def reinstate_driver(
     db.commit()
     db.refresh(d)
     return _to_out(db, d)
+
+
+# Excel import endpoints are defined earlier in this file (before /{driver_id} routes)

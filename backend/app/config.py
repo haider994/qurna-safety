@@ -32,7 +32,7 @@ class Settings(BaseSettings):
 
     # Bootstrap admin (only used when DB has zero users)
     BOOTSTRAP_ADMIN_USERNAME: str = "admin"
-    BOOTSTRAP_ADMIN_PASSWORD: str = "ChangeMe!2025"
+    BOOTSTRAP_ADMIN_PASSWORD: str = "admin123"
     BOOTSTRAP_ADMIN_FULL_NAME: str = "System Administrator"
 
     # Violation thresholds (driver-level)

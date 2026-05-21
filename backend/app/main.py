@@ -108,7 +108,29 @@ def health():
     return {"status": "ok", "app": settings.APP_NAME}
 
 
-# Serve frontend static files if bundled into the container (for single-domain deploy)
+# Serve frontend static files if bundled into the container (for single-domain deploy).
+# Uses an SPA-fallback strategy so client-side routes (/login, /drivers, etc.) return
+# index.html instead of 404 — required for React Router deep-links and hard reloads.
 _static_dir = Path(__file__).resolve().parent.parent / "static"
 if _static_dir.exists():
-    app.mount("/", StaticFiles(directory=str(_static_dir), html=True), name="static")
+    _index_html = _static_dir / "index.html"
+
+    # Serve hashed asset bundles directly
+    app.mount("/assets", StaticFiles(directory=str(_static_dir / "assets")), name="assets")
+
+    from fastapi.responses import FileResponse
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def spa_fallback(full_path: str):
+        # API paths must never be served as SPA; if no router matched, it's a 404.
+        # Static asset files (favicon, icons, etc.) are served if they exist;
+        # everything else falls back to index.html for React Router deep links.
+        if full_path.startswith("api/"):
+            return JSONResponse(status_code=404, content={"detail": "Not Found"})
+        if full_path:
+            candidate = _static_dir / full_path
+            if candidate.is_file():
+                return FileResponse(candidate)
+        if _index_html.is_file():
+            return FileResponse(_index_html)
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})

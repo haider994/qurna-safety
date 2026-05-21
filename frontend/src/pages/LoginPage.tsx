@@ -4,7 +4,7 @@ import { ShieldCheck, Globe, AlertCircle, LogIn } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useI18n } from "../i18n/I18nContext";
 import { Button } from "../components/Button";
-import { Input } from "../components/Input";
+import { Input, PasswordInput } from "../components/Input";
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -64,9 +64,8 @@ export function LoginPage() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
             />
-            <Input
+            <PasswordInput
               label={t("password")}
-              type="password"
               autoComplete="current-password"
               required
               value={password}

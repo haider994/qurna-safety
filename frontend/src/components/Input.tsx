@@ -1,4 +1,6 @@
+import { useState } from "react";
 import type { InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes, ReactNode } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import clsx from "clsx";
 
 const baseField =
@@ -24,6 +26,40 @@ export function Input({ label, hint, error, leftIcon, className, ...rest }: Inpu
           {...rest}
           className={clsx(baseField, leftIcon && "ps-9", className)}
         />
+      </div>
+      {hint && !error && <div className="mt-1 text-xs text-slate-500">{hint}</div>}
+      {error && <div className="mt-1 text-xs text-red-400">{error}</div>}
+    </label>
+  );
+}
+
+// Password input with show/hide eye toggle. Accepts all the same props as Input
+// minus `type` (always password/text). Provides accessible toggle button.
+interface PasswordInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type"> {
+  label?: string;
+  hint?: string;
+  error?: string;
+}
+export function PasswordInput({ label, hint, error, className, ...rest }: PasswordInputProps) {
+  const [show, setShow] = useState(false);
+  return (
+    <label className="block">
+      {label && <div className="mb-1 text-xs font-medium text-slate-300">{label}</div>}
+      <div className="relative">
+        <input
+          {...rest}
+          type={show ? "text" : "password"}
+          className={clsx(baseField, "pe-10", className)}
+        />
+        <button
+          type="button"
+          aria-label={show ? "Hide password" : "Show password"}
+          onClick={() => setShow((s) => !s)}
+          className="absolute inset-y-0 end-0 flex items-center pe-3 text-slate-400 hover:text-slate-200 focus:outline-none"
+          tabIndex={-1}
+        >
+          {show ? <EyeOff size={16} /> : <Eye size={16} />}
+        </button>
       </div>
       {hint && !error && <div className="mt-1 text-xs text-slate-500">{hint}</div>}
       {error && <div className="mt-1 text-xs text-red-400">{error}</div>}
