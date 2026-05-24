@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from app.audit import log_action
 from app.auth import require_admin, require_data_entry, require_any
 from app.database import get_db
-from app.models import Contractor, Driver, DriverStatus, User, Violation
-from app.schemas import DriverCreate, DriverOut, DriverUpdate
+from app.models import Contractor, Driver, DriverStatus, Equipment, User, Violation
+from app.schemas import DriverCreate, DriverOut, DriverUpdate, EquipmentMini
 from app.violation_logic import recompute_driver_status
 
 router = APIRouter(prefix="/api/drivers", tags=["drivers"])
@@ -22,9 +22,11 @@ router = APIRouter(prefix="/api/drivers", tags=["drivers"])
 
 def _to_out(db: Session, d: Driver) -> DriverOut:
     count = db.query(func.count(Violation.id)).filter(Violation.driver_id == d.id).scalar() or 0
+    equipments = db.query(Equipment).filter(Equipment.driver_id == d.id).order_by(Equipment.id).all()
     out = DriverOut.model_validate(d)
     out.violation_count = int(count)
     out.contractor_name = d.contractor.name if d.contractor else None
+    out.equipments = [EquipmentMini.model_validate(e) for e in equipments]
     return out
 
 

@@ -28,6 +28,15 @@ export interface Contractor {
   total_violations: number;
 }
 
+export interface EquipmentMini {
+  id: number;
+  equipment_type: string;
+  chassis_number?: string | null;
+  plate_number?: string | null;
+  ownership?: string | null;
+  condition?: string | null;
+}
+
 export interface Driver {
   id: number;
   full_name: string;
@@ -36,6 +45,7 @@ export interface Driver {
   license_number?: string | null;
   license_expiry?: string | null;
   defensive_driving_expiry?: string | null;
+  safety_induction_training_date?: string | null;
   nationality?: string | null;
   phone?: string | null;
   notes?: string | null;
@@ -46,6 +56,28 @@ export interface Driver {
   is_active: boolean;
   created_at: string;
   violation_count: number;
+  equipments?: EquipmentMini[];
+}
+
+export interface Equipment {
+  id: number;
+  equipment_type: string;
+  chassis_number?: string | null;
+  plate_number?: string | null;
+  ownership?: string | null;
+  condition?: string | null;
+  last_inspection_date?: string | null;
+  ivms_installed?: boolean | null;
+  emergency_kit?: boolean | null;
+  project?: string | null;
+  submission_date?: string | null;
+  notes?: string | null;
+  is_active: boolean;
+  driver_id?: number | null;
+  driver_name?: string | null;
+  contractor_id?: number | null;
+  contractor_name?: string | null;
+  created_at: string;
 }
 
 export interface ViolationType {

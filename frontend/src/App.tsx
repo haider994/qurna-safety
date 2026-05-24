@@ -8,6 +8,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DriversPage } from "./pages/DriversPage";
 import { ContractorsPage } from "./pages/ContractorsPage";
+import { EquipmentPage } from "./pages/EquipmentPage";
 import { ViolationsPage } from "./pages/ViolationsPage";
 import { ViolationTypesPage } from "./pages/ViolationTypesPage";
 import { UsersPage } from "./pages/UsersPage";
@@ -39,6 +40,7 @@ export default function App() {
                 <Route index element={<DashboardPage />} />
                 <Route path="drivers" element={<DriversPage />} />
                 <Route path="contractors" element={<ContractorsPage />} />
+                <Route path="equipment" element={<EquipmentPage />} />
                 <Route path="violations" element={<ViolationsPage />} />
                 <Route path="violation-types" element={<ViolationTypesPage />} />
                 <Route path="users" element={<RequireAuth adminOnly><UsersPage /></RequireAuth>} />

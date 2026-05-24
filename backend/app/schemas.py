@@ -104,6 +104,7 @@ class DriverBase(BaseModel):
     license_number: OptionalStr = None
     license_expiry: Optional[datetime] = None
     defensive_driving_expiry: Optional[datetime] = None
+    safety_induction_training_date: Optional[datetime] = None
     nationality: OptionalStr = None
     phone: OptionalStr = None
     notes: OptionalStr = None
@@ -122,6 +123,7 @@ class DriverUpdate(BaseModel):
     license_number: OptionalStr = None
     license_expiry: Optional[datetime] = None
     defensive_driving_expiry: Optional[datetime] = None
+    safety_induction_training_date: Optional[datetime] = None
     nationality: OptionalStr = None
     phone: OptionalStr = None
     notes: OptionalStr = None
@@ -138,6 +140,65 @@ class DriverOut(DriverBase):
     is_blacklisted: bool
     created_at: datetime
     violation_count: int = 0
+    contractor_name: Optional[str] = None
+    equipments: list["EquipmentMini"] = []
+
+
+# ---------- Equipment ----------
+class EquipmentBase(BaseModel):
+    equipment_type: str = Field(..., min_length=1, max_length=120)
+    chassis_number: OptionalStr = None
+    plate_number: OptionalStr = None
+    ownership: OptionalStr = None
+    condition: OptionalStr = None
+    last_inspection_date: Optional[datetime] = None
+    ivms_installed: Optional[bool] = None
+    emergency_kit: Optional[bool] = None
+    project: OptionalStr = None
+    submission_date: Optional[datetime] = None
+    notes: OptionalStr = None
+    is_active: bool = True
+    driver_id: Optional[int] = None
+    contractor_id: Optional[int] = None
+
+
+class EquipmentCreate(EquipmentBase):
+    pass
+
+
+class EquipmentUpdate(BaseModel):
+    equipment_type: Optional[str] = Field(None, min_length=1, max_length=120)
+    chassis_number: OptionalStr = None
+    plate_number: OptionalStr = None
+    ownership: OptionalStr = None
+    condition: OptionalStr = None
+    last_inspection_date: Optional[datetime] = None
+    ivms_installed: Optional[bool] = None
+    emergency_kit: Optional[bool] = None
+    project: OptionalStr = None
+    submission_date: Optional[datetime] = None
+    notes: OptionalStr = None
+    is_active: Optional[bool] = None
+    driver_id: Optional[int] = None
+    contractor_id: Optional[int] = None
+
+
+class EquipmentMini(BaseModel):
+    """Minimal equipment view embedded inside DriverOut."""
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    equipment_type: str
+    chassis_number: Optional[str] = None
+    plate_number: Optional[str] = None
+    ownership: Optional[str] = None
+    condition: Optional[str] = None
+
+
+class EquipmentOut(EquipmentBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    created_at: datetime
+    driver_name: Optional[str] = None
     contractor_name: Optional[str] = None
 
 
@@ -298,3 +359,4 @@ class AuditOut(BaseModel):
 
 
 Token.model_rebuild()
+DriverOut.model_rebuild()

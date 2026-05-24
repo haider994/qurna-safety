@@ -12,6 +12,7 @@ import {
   Menu,
   X,
   Globe,
+  Truck,
 } from "lucide-react";
 import clsx from "clsx";
 import { useAuth } from "../context/AuthContext";
@@ -29,6 +30,7 @@ export function Layout() {
     { to: "/", end: true, icon: <LayoutDashboard size={18} />, label: t("nav_dashboard") },
     { to: "/drivers", icon: <UsersIcon size={18} />, label: t("nav_drivers") },
     { to: "/contractors", icon: <Building2 size={18} />, label: t("nav_contractors") },
+    { to: "/equipment", icon: <Truck size={18} />, label: t("nav_equipment") },
     { to: "/violations", icon: <ShieldAlert size={18} />, label: t("nav_violations") },
     { to: "/violation-types", icon: <FileWarning size={18} />, label: t("nav_violation_types") },
     ...(isAdmin ? [{ to: "/users", icon: <UserCog size={18} />, label: t("nav_users") }] : []),
