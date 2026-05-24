@@ -85,6 +85,7 @@ class Driver(Base):
     license_number: Mapped[str | None] = mapped_column(String(60), unique=True, nullable=True, index=True)
     license_expiry: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     defensive_driving_expiry: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    safety_induction_training_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     nationality: Mapped[str | None] = mapped_column(String(80), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
     photo_url: Mapped[str | None] = mapped_column(String(400), nullable=True)
@@ -101,6 +102,34 @@ class Driver(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
     violations: Mapped[list["Violation"]] = relationship(back_populates="driver", cascade="all, delete-orphan")
+    equipments: Mapped[list["Equipment"]] = relationship(back_populates="driver", cascade="all, delete-orphan")
+
+
+class Equipment(Base):
+    __tablename__ = "equipment"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    equipment_type: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    chassis_number: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    plate_number: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    ownership: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    condition: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    last_inspection_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ivms_installed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    emergency_kit: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    project: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    submission_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    driver_id: Mapped[int | None] = mapped_column(ForeignKey("drivers.id", ondelete="SET NULL"), nullable=True, index=True)
+    driver: Mapped[Driver | None] = relationship(back_populates="equipments")
+
+    contractor_id: Mapped[int | None] = mapped_column(ForeignKey("contractors.id", ondelete="SET NULL"), nullable=True, index=True)
+    contractor: Mapped["Contractor | None"] = relationship()
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
 
 class ViolationType(Base):

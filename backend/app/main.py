@@ -25,6 +25,7 @@ from app.routers import (
     contractors as contractors_router,
     dashboard as dashboard_router,
     drivers as drivers_router,
+    equipment as equipment_router,
     reports as reports_router,
     users as users_router,
     violation_types as violation_types_router,
@@ -40,10 +41,30 @@ settings = get_settings()
 limiter = Limiter(key_func=get_remote_address, default_limits=["300/minute"])
 
 
+def _run_lightweight_migrations() -> None:
+    """Add new columns to existing tables without dropping data.
+
+    SQLAlchemy `create_all` creates missing tables but never adds columns to
+    existing ones. For small schema additions on the live SQLite database we
+    use idempotent `ALTER TABLE ... ADD COLUMN` statements guarded by an
+    inspector check so they're safe to run on every startup.
+    """
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    if "drivers" in inspector.get_table_names():
+        existing_cols = {col["name"] for col in inspector.get_columns("drivers")}
+        with engine.begin() as conn:
+            if "safety_induction_training_date" not in existing_cols:
+                conn.execute(text("ALTER TABLE drivers ADD COLUMN safety_induction_training_date DATETIME"))
+                logger.info("Migration: added drivers.safety_induction_training_date")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Ensure data dir exists & create tables
     Base.metadata.create_all(bind=engine)
+    _run_lightweight_migrations()
     db = SessionLocal()
     try:
         seed_initial_data(db)
@@ -96,6 +117,7 @@ app.include_router(auth_router.router)
 app.include_router(users_router.router)
 app.include_router(contractors_router.router)
 app.include_router(drivers_router.router)
+app.include_router(equipment_router.router)
 app.include_router(violation_types_router.router)
 app.include_router(violations_router.router)
 app.include_router(dashboard_router.router)

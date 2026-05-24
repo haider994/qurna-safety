@@ -23,6 +23,7 @@ const emptyForm: FormState = {
   license_number: "",
   license_expiry: null,
   defensive_driving_expiry: null,
+  safety_induction_training_date: null,
   nationality: "",
   phone: "",
   notes: "",
@@ -112,6 +113,7 @@ export function DriversPage() {
       ...d,
       license_expiry: d.license_expiry ?? null,
       defensive_driving_expiry: d.defensive_driving_expiry ?? null,
+      safety_induction_training_date: d.safety_induction_training_date ?? null,
     });
     setModalOpen(true);
   }
@@ -123,6 +125,7 @@ export function DriversPage() {
         ...form,
         license_expiry: form.license_expiry ? fromInputDateTime(form.license_expiry as string) : null,
         defensive_driving_expiry: form.defensive_driving_expiry ? fromInputDateTime(form.defensive_driving_expiry as string) : null,
+        safety_induction_training_date: form.safety_induction_training_date ? fromInputDateTime(form.safety_induction_training_date as string) : null,
         contractor_id: form.contractor_id || null,
       };
       if (editing) {
@@ -178,6 +181,23 @@ export function DriversPage() {
       { key: "license", header: t("license_number"), cell: (d) => d.license_number || "-" },
       { key: "contractor", header: t("contractor"),
         cell: (d) => d.contractor_name || <span className="text-slate-500">{t("no_contractor")}</span> },
+      {
+        key: "equipment",
+        header: t("equipment"),
+        cell: (d) => {
+          const eq = d.equipments && d.equipments[0];
+          if (!eq) return <span className="text-slate-500">-</span>;
+          return (
+            <div className="text-xs">
+              <div className="text-slate-100">{eq.equipment_type}</div>
+              <div className="text-slate-400">{eq.plate_number || eq.chassis_number || ""}</div>
+              {d.equipments && d.equipments.length > 1 && (
+                <div className="text-[10px] text-slate-500">+{d.equipments.length - 1} {t("more")}</div>
+              )}
+            </div>
+          );
+        },
+      },
       {
         key: "violations", header: t("violations_count"),
         cell: (d) => (
@@ -318,6 +338,7 @@ export function DriversPage() {
           <Input label={t("license_number")} value={form.license_number || ""} onChange={(e) => setForm({ ...form, license_number: e.target.value })} />
           <Input type="datetime-local" label={t("license_expiry")} value={toInputDateTime(form.license_expiry as string | null)} onChange={(e) => setForm({ ...form, license_expiry: e.target.value })} />
           <Input type="datetime-local" label={t("defensive_driving_expiry")} value={toInputDateTime(form.defensive_driving_expiry as string | null)} onChange={(e) => setForm({ ...form, defensive_driving_expiry: e.target.value })} />
+          <Input type="datetime-local" label={t("safety_induction_training_date")} value={toInputDateTime(form.safety_induction_training_date as string | null)} onChange={(e) => setForm({ ...form, safety_induction_training_date: e.target.value })} />
           <Input label={t("nationality")} value={form.nationality || ""} onChange={(e) => setForm({ ...form, nationality: e.target.value })} />
           <Input label={t("phone")} value={form.phone || ""} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
           <Select label={t("contractor")} value={form.contractor_id ?? ""} onChange={(e) => setForm({ ...form, contractor_id: e.target.value === "" ? null : Number(e.target.value) })}>
@@ -327,6 +348,22 @@ export function DriversPage() {
           <div className="md:col-span-2">
             <Input label={t("notes")} value={form.notes || ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           </div>
+          {editing && editing.equipments && editing.equipments.length > 0 && (
+            <div className="md:col-span-2 rounded-lg border border-slate-700/60 bg-slate-800/40 p-3">
+              <div className="mb-2 text-sm font-medium text-slate-200">{t("linked_equipment")}</div>
+              <ul className="space-y-1 text-xs text-slate-300">
+                {editing.equipments.map((eq) => (
+                  <li key={eq.id} className="flex flex-wrap gap-x-3 gap-y-0.5">
+                    <span className="font-medium text-slate-100">{eq.equipment_type}</span>
+                    {eq.plate_number && <span className="text-slate-400">{t("plate_number")}: {eq.plate_number}</span>}
+                    {eq.chassis_number && <span className="text-slate-400">{t("chassis_number")}: {eq.chassis_number}</span>}
+                    {eq.condition && <span className="text-slate-400">{eq.condition}</span>}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-2 text-[11px] text-slate-500">{t("manage_equipment_hint")}</div>
+            </div>
+          )}
         </div>
       </Modal>
     </div>

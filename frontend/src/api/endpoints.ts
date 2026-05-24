@@ -6,6 +6,7 @@ import type {
   DashboardData,
   Driver,
   DriverStatus,
+  Equipment,
   User,
   Violation,
   ViolationType,
@@ -32,6 +33,14 @@ export const usersApi = {
 export interface ImportResult {
   created: number;
   skipped: Array<{ row: number; name?: string; reason?: string }>;
+  errors: Array<{ row: number; error: string }>;
+}
+
+export interface EquipmentImportResult {
+  created_equipment: number;
+  created_drivers: number;
+  created_contractors: number;
+  skipped: Array<{ row: number; equipment_type?: string; reason?: string }>;
   errors: Array<{ row: number; error: string }>;
 }
 
@@ -72,6 +81,27 @@ export const driversApi = {
     form.append("file", file);
     return api
       .post<ImportResult>("/api/drivers/import", form, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
+      .then((r) => r.data);
+  },
+};
+
+// ---- Equipment ----
+export const equipmentApi = {
+  list: (params?: { q?: string; contractor_id?: number; driver_id?: number; condition?: string; ownership?: string; include_inactive?: boolean }) =>
+    api.get<Equipment[]>("/api/equipment", { params }).then((r) => r.data),
+  get: (id: number) => api.get<Equipment>(`/api/equipment/${id}`).then((r) => r.data),
+  create: (data: Partial<Equipment> & { equipment_type: string }) =>
+    api.post<Equipment>("/api/equipment", data).then((r) => r.data),
+  update: (id: number, data: Partial<Equipment>) =>
+    api.patch<Equipment>(`/api/equipment/${id}`, data).then((r) => r.data),
+  remove: (id: number) => api.delete(`/api/equipment/${id}`).then((r) => r.data),
+  importExcel: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api
+      .post<EquipmentImportResult>("/api/equipment/import", form, {
         headers: { "Content-Type": "multipart/form-data" },
       })
       .then((r) => r.data);
