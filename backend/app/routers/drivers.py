@@ -192,7 +192,10 @@ async def import_drivers(
 
     try:
         content = await file.read()
-        wb = load_workbook(io.BytesIO(content), data_only=True)
+        # read_only=True streams cells lazily so big workbooks (with lots of
+        # data-validations / merged cells / styles) do not blow past the
+        # 512MB Fly memory limit and trigger the OOM-killer.
+        wb = load_workbook(io.BytesIO(content), data_only=True, read_only=True)
         ws = wb.active
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Could not read workbook: {exc}") from exc
