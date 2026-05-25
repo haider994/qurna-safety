@@ -124,6 +124,30 @@ export const translations = {
     select_condition: "Select condition",
     select_ownership: "Select ownership",
     equipment_import_summary: "Imported {eq} equipment, {drv} new drivers, {ctr} new contractors. Skipped {sk}. Errors {er}.",
+    driver_import_summary: "Imported {drv} new drivers, {eq} equipment, {ctr} new contractors. Skipped {sk}. Errors {er}.",
+    import_safe_note: "Imports are additive: new records are added, existing ones are kept. Duplicates (matched by license / national ID / chassis / plate) are skipped automatically.",
+    accept_original_excel: "You can upload the standard template OR your original WQ1 Excel directly - both are detected automatically.",
+
+    // Selection / bulk delete
+    select_all: "Select all",
+    selected_count: "{n} selected",
+    delete_selected: "Delete selected",
+    delete_all_filtered: "Delete all shown",
+    delete_selected_confirm: "Delete the {n} selected records? This cannot be undone.",
+    delete_all_filtered_confirm: "Delete all {n} records currently shown by the filter? This cannot be undone.",
+    bulk_delete_done: "Deleted {n} records",
+
+    // Smart driver picker (used in Violations form)
+    find_driver: "Find driver",
+    find_driver_placeholder: "Type driver name OR plate number / chassis / license / phone",
+    no_matching_drivers: "No drivers match - try a different keyword",
+    select_a_driver_first: "Please select a driver first",
+    change_driver: "Change driver",
+    driver_details: "Driver details",
+    driver_status: "Status",
+    driver_violations: "Violations",
+    driver_equipment_count: "Equipment",
+    plate_search_hint: "Tip: you can type a plate number (e.g. 21 A 36304) and the driver linked to that equipment will appear.",
 
     // Contractors
     contractors: "Contractors",
@@ -321,6 +345,30 @@ export const translations = {
     select_condition: "اختر الحالة",
     select_ownership: "اختر الملكية",
     equipment_import_summary: "تم استيراد {eq} معدة، {drv} سائق جديد، {ctr} مقاول جديد. تم تخطي {sk}. أخطاء {er}.",
+    driver_import_summary: "تم استيراد {drv} سائق جديد، {eq} معدة، {ctr} مقاول جديد. تم تخطي {sk}. أخطاء {er}.",
+    import_safe_note: "الاستيراد إضافي فقط: السجلات الجديدة تُضاف والقديمة تُحفظ كما هي. السجلات المكررة (المطابقة برقم الرخصة / الهوية / الشاصي / اللوحة) تُتخطى تلقائياً.",
+    accept_original_excel: "يمكنك رفع القالب الافتراضي أو رفع ملف WQ1 الأصلي مباشرة — يتم التعرف على كلا الصيغتين تلقائياً.",
+
+    // Selection / bulk delete
+    select_all: "تحديد الكل",
+    selected_count: "تم تحديد {n}",
+    delete_selected: "حذف المحدد",
+    delete_all_filtered: "حذف كل المعروض",
+    delete_selected_confirm: "هل تريد حذف الـ {n} سجل المحدد؟ لا يمكن التراجع.",
+    delete_all_filtered_confirm: "هل تريد حذف كل الـ {n} سجل المعروض حالياً؟ لا يمكن التراجع.",
+    bulk_delete_done: "تم حذف {n} سجل",
+
+    // Smart driver picker (used in Violations form)
+    find_driver: "بحث عن السائق",
+    find_driver_placeholder: "اكتب اسم السائق أو رقم اللوحة / الشاصي / الرخصة / الهاتف",
+    no_matching_drivers: "لا توجد نتائج - جرب كلمة مختلفة",
+    select_a_driver_first: "اختر السائق أولاً",
+    change_driver: "تغيير السائق",
+    driver_details: "معلومات السائق",
+    driver_status: "الحالة",
+    driver_violations: "المخالفات",
+    driver_equipment_count: "عدد المعدات",
+    plate_search_hint: "نصيحة: اكتب رقم اللوحة (مثلاً 21 A 36304) وراح يظهر السائق المرتبط بهذه المعدة.",
 
     contractors: "المقاولون",
     add_contractor: "إضافة مقاول",

@@ -10,12 +10,18 @@ from openpyxl import Workbook, load_workbook
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from pydantic import BaseModel
+
 from app.audit import log_action
 from app.auth import require_admin, require_data_entry, require_any
 from app.database import get_db
 from app.models import Contractor, Driver, DriverStatus, Equipment, User, Violation
 from app.schemas import DriverCreate, DriverOut, DriverUpdate, EquipmentMini
 from app.violation_logic import recompute_driver_status
+
+
+class BulkIds(BaseModel):
+    ids: list[int]
 
 router = APIRouter(prefix="/api/drivers", tags=["drivers"])
 
@@ -42,12 +48,26 @@ def list_drivers(
     query = db.query(Driver)
     if q:
         like = f"%{q.strip()}%"
+        # Also search across linked equipment's chassis/plate numbers.
+        eq_subq = (
+            db.query(Equipment.driver_id)
+            .filter(
+                or_(
+                    Equipment.plate_number.ilike(like),
+                    Equipment.chassis_number.ilike(like),
+                    Equipment.equipment_type.ilike(like),
+                )
+            )
+            .distinct()
+        )
         query = query.filter(
             or_(
                 Driver.full_name.ilike(like),
                 Driver.full_name_ar.ilike(like),
                 Driver.national_id.ilike(like),
                 Driver.license_number.ilike(like),
+                Driver.phone.ilike(like),
+                Driver.id.in_(eq_subq),
             )
         )
     if contractor_id is not None:
@@ -68,10 +88,21 @@ DRIVER_IMPORT_COLUMNS = [
     "license_number",
     "license_expiry",        # YYYY-MM-DD
     "dd_cert_expiry",        # defensive driving cert expiry, YYYY-MM-DD
+    "safety_induction_training_date",  # YYYY-MM-DD
     "nationality",
     "phone",
-    "contractor_name",       # match Contractor.name (case-insensitive)
+    "contractor_name",       # match or create Contractor.name (case-insensitive)
     "notes",
+    # Optional equipment fields — if any of these are filled, an Equipment row
+    # will be created and linked to the driver.
+    "equipment_type",
+    "chassis_number",
+    "plate_number",
+    "ownership",             # Company / Private
+    "condition",             # Excellent / Good / Fair
+    "ivms_installed",        # Yes / No
+    "emergency_kit",         # Yes / No
+    "project",
 ]
 
 
@@ -88,10 +119,19 @@ def driver_import_template(_: Annotated[User, Depends(require_any)]):
         "DL-123456",
         "2027-06-30",
         "2026-12-31",
+        "2024-10-01",
         "Iraqi",
         "+9647700000010",
         "Example Contracting Co.",
         "Sample notes",
+        "Hyundai Starex",
+        "KMJWA37KBEU566735",
+        "57158 / Basra",
+        "Company",
+        "Excellent",
+        "Yes",
+        "Yes",
+        "WQ1",
     ])
     for col_idx, _name in enumerate(DRIVER_IMPORT_COLUMNS, start=1):
         ws.column_dimensions[ws.cell(row=1, column=col_idx).column_letter].width = 22
@@ -120,6 +160,23 @@ def _parse_date(v):
             return datetime.strptime(s, fmt)
         except ValueError:
             continue
+    return None
+
+
+def _parse_bool(v):
+    if v is None:
+        return None
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return bool(v)
+    s = str(v).strip().lower()
+    if not s:
+        return None
+    if s in {"yes", "y", "true", "1", "t", "نعم", "متوفر", "available"}:
+        return True
+    if s in {"no", "n", "false", "0", "f", "لا", "غير متوفر"}:
+        return False
     return None
 
 
@@ -165,9 +222,13 @@ async def import_drivers(
         s = str(v).strip()
         return s or None
 
-    contractors_by_name = {c.name.lower(): c for c in db.query(Contractor).all()}
+    contractors_by_name: dict[str, Contractor] = {
+        c.name.strip().lower(): c for c in db.query(Contractor).all()
+    }
 
     created = 0
+    created_contractors = 0
+    created_equipment = 0
     skipped: list[dict] = []
     errors: list[dict] = []
 
@@ -180,50 +241,148 @@ async def import_drivers(
             continue
         national_id = cell(row, "national_id")
         license_number = cell(row, "license_number")
-        if national_id and db.query(Driver).filter(Driver.national_id == national_id).first():
-            skipped.append({"row": row_num, "name": full_name, "reason": "duplicate national_id"})
-            continue
-        if license_number and db.query(Driver).filter(Driver.license_number == license_number).first():
-            skipped.append({"row": row_num, "name": full_name, "reason": "duplicate license_number"})
-            continue
+        existing_driver: Driver | None = None
+        if national_id:
+            existing_driver = (
+                db.query(Driver).filter(Driver.national_id == national_id).first()
+            )
+        if existing_driver is None and license_number:
+            existing_driver = (
+                db.query(Driver)
+                .filter(Driver.license_number == license_number)
+                .first()
+            )
+        if existing_driver is None:
+            existing_driver = (
+                db.query(Driver).filter(Driver.full_name == full_name).first()
+            )
 
+        # Contractor: auto-create if missing
         contractor_name = cell(row, "contractor_name")
         contractor_id = None
         if contractor_name:
-            c = contractors_by_name.get(contractor_name.lower())
+            key = contractor_name.strip().lower()
+            c = contractors_by_name.get(key)
             if c is None:
-                errors.append({
-                    "row": row_num,
-                    "error": f"contractor_name '{contractor_name}' not found — create the contractor first",
-                })
-                continue
+                c = Contractor(name=contractor_name, is_active=True)
+                db.add(c)
+                db.flush()
+                contractors_by_name[key] = c
+                created_contractors += 1
+                log_action(db, current, "import_create", "contractor", c.id, request=request)
             contractor_id = c.id
 
         try:
-            d = Driver(
-                full_name=full_name,
-                full_name_ar=cell(row, "full_name_ar"),
-                national_id=national_id,
-                license_number=license_number,
-                license_expiry=_parse_date(cell(row, "license_expiry")),
-                defensive_driving_expiry=_parse_date(cell(row, "dd_cert_expiry")),
-                nationality=cell(row, "nationality"),
-                phone=cell(row, "phone"),
-                notes=cell(row, "notes"),
-                contractor_id=contractor_id,
-                is_active=True,
-                status=DriverStatus.active,
-            )
-            db.add(d)
-            db.flush()
-            log_action(db, current, "import_create", "driver", d.id, request=request)
-            created += 1
+            if existing_driver is not None:
+                # Backfill missing fields on existing driver
+                d = existing_driver
+                changed = False
+                for field, val in [
+                    ("phone", cell(row, "phone")),
+                    ("nationality", cell(row, "nationality")),
+                    ("national_id", national_id),
+                    ("full_name_ar", cell(row, "full_name_ar")),
+                    ("notes", cell(row, "notes")),
+                ]:
+                    if val and not getattr(d, field):
+                        setattr(d, field, val)
+                        changed = True
+                for field, val in [
+                    ("license_expiry", _parse_date(cell(row, "license_expiry"))),
+                    ("defensive_driving_expiry", _parse_date(cell(row, "dd_cert_expiry"))),
+                    ("safety_induction_training_date", _parse_date(cell(row, "safety_induction_training_date"))),
+                ]:
+                    if val and not getattr(d, field):
+                        setattr(d, field, val)
+                        changed = True
+                if contractor_id and not d.contractor_id:
+                    d.contractor_id = contractor_id
+                    changed = True
+                if changed:
+                    db.flush()
+                skipped.append({
+                    "row": row_num,
+                    "name": full_name,
+                    "reason": "driver already exists; missing fields back-filled",
+                })
+            else:
+                d = Driver(
+                    full_name=full_name,
+                    full_name_ar=cell(row, "full_name_ar"),
+                    national_id=national_id,
+                    license_number=license_number,
+                    license_expiry=_parse_date(cell(row, "license_expiry")),
+                    defensive_driving_expiry=_parse_date(cell(row, "dd_cert_expiry")),
+                    safety_induction_training_date=_parse_date(cell(row, "safety_induction_training_date")),
+                    nationality=cell(row, "nationality"),
+                    phone=cell(row, "phone"),
+                    notes=cell(row, "notes"),
+                    contractor_id=contractor_id,
+                    is_active=True,
+                    status=DriverStatus.active,
+                )
+                db.add(d)
+                db.flush()
+                log_action(db, current, "import_create", "driver", d.id, request=request)
+                created += 1
+
+            # Optional equipment row
+            eq_type = cell(row, "equipment_type")
+            chassis = cell(row, "chassis_number")
+            plate = cell(row, "plate_number")
+            if eq_type or chassis or plate:
+                if not eq_type:
+                    eq_type = "Vehicle"  # fallback when only chassis/plate provided
+                existing_eq = None
+                if chassis:
+                    existing_eq = (
+                        db.query(Equipment)
+                        .filter(
+                            Equipment.driver_id == d.id,
+                            Equipment.chassis_number == chassis,
+                        )
+                        .first()
+                    )
+                if existing_eq is None and plate:
+                    existing_eq = (
+                        db.query(Equipment)
+                        .filter(
+                            Equipment.driver_id == d.id,
+                            Equipment.plate_number == plate,
+                        )
+                        .first()
+                    )
+                if existing_eq is None:
+                    eq = Equipment(
+                        equipment_type=eq_type,
+                        chassis_number=chassis,
+                        plate_number=plate,
+                        ownership=cell(row, "ownership"),
+                        condition=cell(row, "condition"),
+                        ivms_installed=_parse_bool(cell(row, "ivms_installed")),
+                        emergency_kit=_parse_bool(cell(row, "emergency_kit")),
+                        project=cell(row, "project"),
+                        driver_id=d.id,
+                        contractor_id=contractor_id or d.contractor_id,
+                        is_active=True,
+                    )
+                    db.add(eq)
+                    db.flush()
+                    log_action(db, current, "import_create", "equipment", eq.id, request=request)
+                    created_equipment += 1
         except Exception as exc:
             db.rollback()
             errors.append({"row": row_num, "error": str(exc)})
+            contractors_by_name = {c.name.strip().lower(): c for c in db.query(Contractor).all()}
 
     db.commit()
-    return {"created": created, "skipped": skipped, "errors": errors}
+    return {
+        "created": created,
+        "created_contractors": created_contractors,
+        "created_equipment": created_equipment,
+        "skipped": skipped,
+        "errors": errors,
+    }
 
 
 @router.get("/{driver_id}", response_model=DriverOut)
@@ -322,6 +481,36 @@ def update_driver(
     return _to_out(db, d)
 
 
+@router.post("/bulk-delete", status_code=status.HTTP_200_OK)
+def bulk_delete_drivers(
+    payload: BulkIds,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    current: Annotated[User, Depends(require_admin)],
+):
+    """Delete multiple drivers by id. Returns the count deleted.
+
+    Equipment linked to these drivers gets its driver_id set to NULL
+    (per the model's ON DELETE SET NULL); violations cascade-delete.
+    """
+    if not payload.ids:
+        return {"deleted": 0}
+    # Explicitly unlink equipment first so it survives the driver deletion
+    # regardless of whether SQLite is enforcing FKs in this deployment.
+    db.query(Equipment).filter(Equipment.driver_id.in_(payload.ids)).update(
+        {Equipment.driver_id: None}, synchronize_session=False
+    )
+    drivers = db.query(Driver).filter(Driver.id.in_(payload.ids)).all()
+    deleted = 0
+    for d in drivers:
+        did = d.id
+        db.delete(d)
+        log_action(db, current, "delete", "driver", did, request=request)
+        deleted += 1
+    db.commit()
+    return {"deleted": deleted}
+
+
 @router.delete("/{driver_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_driver(
     driver_id: int,
@@ -332,6 +521,10 @@ def delete_driver(
     d = db.query(Driver).filter(Driver.id == driver_id).first()
     if not d:
         raise HTTPException(status_code=404, detail="Driver not found")
+    # Keep equipment around; just unlink it from the deleted driver.
+    db.query(Equipment).filter(Equipment.driver_id == driver_id).update(
+        {Equipment.driver_id: None}, synchronize_session=False
+    )
     db.delete(d)
     log_action(db, current, "delete", "driver", driver_id, request=request)
     db.commit()

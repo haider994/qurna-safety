@@ -10,11 +10,17 @@ from openpyxl import Workbook, load_workbook
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from pydantic import BaseModel
+
 from app.audit import log_action
 from app.auth import require_admin, require_data_entry, require_any
 from app.database import get_db
 from app.models import Contractor, Driver, DriverStatus, Equipment, User
 from app.schemas import EquipmentCreate, EquipmentOut, EquipmentUpdate
+
+
+class BulkIds(BaseModel):
+    ids: list[int]
 
 router = APIRouter(prefix="/api/equipment", tags=["equipment"])
 
@@ -172,6 +178,238 @@ def equipment_import_template(_: Annotated[User, Depends(require_any)]):
     )
 
 
+# ----- Header alias map: user's original WQ1 Excel header style -> our keys -----
+# Both English and Arabic variants are accepted. Comparison is case-insensitive
+# on the lowercased + stripped + collapsed-whitespace version of the header.
+HEADER_ALIASES: dict[str, str] = {
+    # equipment_type
+    "equipment type": "equipment_type",
+    "vehicle type": "equipment_type",
+    "machinery type": "equipment_type",
+    "type of equipment": "equipment_type",
+    "type": "equipment_type",
+    "\u0646\u0648\u0639 \u0627\u0644\u0645\u0639\u062f\u0629": "equipment_type",
+    "\u0646\u0648\u0639 \u0627\u0644\u0627\u0644\u064a\u0629": "equipment_type",
+    # chassis
+    "chassis number": "chassis_number",
+    "chassis no": "chassis_number",
+    "chassis": "chassis_number",
+    "equipment chassis number": "chassis_number",
+    "equipment chassis": "chassis_number",
+    "vin": "chassis_number",
+    "vin number": "chassis_number",
+    "\u0631\u0642\u0645 \u0627\u0644\u0634\u0627\u0635\u064a": "chassis_number",
+    "\u0627\u0644\u0634\u0627\u0635\u064a": "chassis_number",
+    # plate
+    "plate number": "plate_number",
+    "plate no": "plate_number",
+    "plate": "plate_number",
+    "equipment plate number": "plate_number",
+    "equipment plate": "plate_number",
+    "license plate": "plate_number",
+    "license plate number": "plate_number",
+    "\u0631\u0642\u0645 \u0627\u0644\u0644\u0648\u062d\u0629": "plate_number",
+    "\u0627\u0644\u0628\u0644\u064a\u062a": "plate_number",
+    # ownership
+    "ownership": "ownership",
+    "owner": "ownership",
+    "vehicle ownership": "ownership",
+    "equipment ownership": "ownership",
+    "\u0627\u0644\u0645\u0644\u0643\u064a\u0629": "ownership",
+    # condition
+    "condition": "condition",
+    "vehicle condition": "condition",
+    "equipment condition": "condition",
+    "\u0627\u0644\u062d\u0627\u0644\u0629": "condition",
+    # last inspection
+    "last inspection date": "last_inspection_date",
+    "inspection date": "last_inspection_date",
+    "last inspection": "last_inspection_date",
+    "equipment last inspection date": "last_inspection_date",
+    "equipment last inspection": "last_inspection_date",
+    # IVMS
+    "ivms installed": "ivms_installed",
+    "ivms": "ivms_installed",
+    # emergency kit
+    "emergency kit": "emergency_kit",
+    "emergency kit available": "emergency_kit",
+    "emergency kit fire extinguisher": "emergency_kit",
+    "fire extinguisher": "emergency_kit",
+    "\u0639\u062f\u0629 \u0637\u0648\u0627\u0631\u0626": "emergency_kit",
+    # project
+    "project": "project",
+    "\u0627\u0644\u0645\u0634\u0631\u0648\u0639": "project",
+    # submission date
+    "submission date": "submission_date",
+    "date of submission": "submission_date",
+    "submitted on": "submission_date",
+    "submission": "submission_date",
+    # driver name
+    "driver full name": "driver_full_name",
+    "driver name": "driver_full_name",
+    "driver": "driver_full_name",
+    "full name": "driver_full_name",
+    "name of driver": "driver_full_name",
+    "\u0627\u0633\u0645 \u0627\u0644\u0633\u0627\u0626\u0642": "driver_full_name",
+    # driver license
+    "driver license number": "driver_license_number",
+    "driver license": "driver_license_number",
+    "license number": "driver_license_number",
+    "license no": "driver_license_number",
+    "license": "driver_license_number",
+    "driving license": "driver_license_number",
+    "driving license number": "driver_license_number",
+    "\u0631\u0642\u0645 \u0627\u0644\u0631\u062e\u0635\u0629": "driver_license_number",
+    # driver phone
+    "driver phone": "driver_phone",
+    "phone": "driver_phone",
+    "phone number": "driver_phone",
+    "mobile": "driver_phone",
+    "mobile number": "driver_phone",
+    # driver nationality
+    "driver nationality": "driver_nationality",
+    "nationality": "driver_nationality",
+    # training date
+    "safety training date": "driver_safety_training_date",
+    "safety induction date": "driver_safety_training_date",
+    "safety induction training date": "driver_safety_training_date",
+    "safety induction training": "driver_safety_training_date",
+    "safety induction": "driver_safety_training_date",
+    "induction date": "driver_safety_training_date",
+    "training date": "driver_safety_training_date",
+    "training": "driver_safety_training_date",
+    "\u062a\u062f\u0631\u064a\u0628 \u0627\u0644\u0633\u0644\u0627\u0645\u0629": "driver_safety_training_date",
+    # contractor
+    "contractor name": "contractor_name",
+    "contractor": "contractor_name",
+    "sub contractor": "contractor_name",
+    "subcontractor": "contractor_name",
+    "company": "contractor_name",
+    "\u0627\u0644\u0645\u0642\u0627\u0648\u0644": "contractor_name",
+    # notes
+    "notes": "notes",
+    "remarks": "notes",
+    "comment": "notes",
+    "comments": "notes",
+    "additional notes": "notes",
+    "\u0645\u0644\u0627\u062d\u0638\u0627\u062a": "notes",
+}
+
+
+# Standard import keys that should also pass through (underscore form used in our template)
+_STANDARD_KEYS = {
+    "equipment_type",
+    "chassis_number",
+    "plate_number",
+    "ownership",
+    "condition",
+    "last_inspection_date",
+    "ivms_installed",
+    "emergency_kit",
+    "project",
+    "submission_date",
+    "driver_full_name",
+    "driver_license_number",
+    "driver_phone",
+    "driver_nationality",
+    "driver_safety_training_date",
+    "contractor_name",
+    "notes",
+}
+
+
+def _norm_header(s) -> str:
+    """Lowercase, strip, collapse whitespace, drop parenthetical clarifications and trailing newlines."""
+    if s is None:
+        return ""
+    text = str(s).lower()
+    # Replace newlines with spaces
+    text = text.replace("\n", " ").replace("\r", " ").replace("\t", " ")
+    # Drop parenthetical content e.g. "(yes/no)", "(company/private)"
+    import re as _re
+    text = _re.sub(r"\([^)]*\)", " ", text)
+    # Replace punctuation that isn't useful
+    text = text.replace("/", " ").replace("\\", " ").replace("#", " ").replace(".", " ")
+    text = text.replace("-", " ").replace("_", " ")
+    text = text.replace(",", " ").replace(";", " ").replace(":", " ")
+    text = " ".join(text.split())
+    return text.strip()
+
+
+# Substring fallbacks: ordered list of (substring -> standard key).
+# Only used when direct alias lookup fails. The first match wins.
+_SUBSTRING_FALLBACKS = [
+    ("emergency kit", "emergency_kit"),
+    ("ivms", "ivms_installed"),
+    ("fire extinguisher", "emergency_kit"),
+    ("first aid", "emergency_kit"),
+    ("inspection", "last_inspection_date"),
+    ("ownership", "ownership"),
+    ("condition", "condition"),
+    ("chassis", "chassis_number"),
+    ("plate", "plate_number"),
+    ("equipment type", "equipment_type"),
+    ("safety induction", "driver_safety_training_date"),
+    ("contractor", "contractor_name"),
+    ("driver full name", "driver_full_name"),
+    ("driver name", "driver_full_name"),
+    ("license number", "driver_license_number"),
+    ("driving license", "driver_license_number"),
+    ("phone", "driver_phone"),
+    ("mobile", "driver_phone"),
+    ("nationality", "driver_nationality"),
+    ("submission", "submission_date"),
+    ("project", "project"),
+    ("additional notes", "notes"),
+    ("remarks", "notes"),
+]
+
+
+def _lookup_header(key: str) -> str | None:
+    """Map a normalised header text to a standard column key."""
+    if not key:
+        return None
+    # Direct alias match
+    if key in HEADER_ALIASES:
+        return HEADER_ALIASES[key]
+    # Match the underscore form against standard keys (after collapsing spaces->underscore)
+    key_underscore = key.replace(" ", "_")
+    if key_underscore in _STANDARD_KEYS:
+        return key_underscore
+    # Substring fallbacks for very descriptive headers like
+    # "Emergency Kit Fire extinguisher, First aid kit, Reflective triangle"
+    for needle, std in _SUBSTRING_FALLBACKS:
+        if needle in key:
+            return std
+    return None
+
+
+def _detect_header_row(ws) -> tuple[dict[str, int], int]:
+    """Scan the first 8 rows; return (header_map, header_row_index_1based).
+
+    Picks the row containing the highest number of recognised headers.
+    A row is only treated as a header row if it contains at least 3 known
+    headers AND a column mapping to `equipment_type` or `driver_full_name`.
+    """
+    best: tuple[dict[str, int], int, int] = ({}, 0, 0)
+    for r_idx in range(1, 9):
+        row = next(ws.iter_rows(min_row=r_idx, max_row=r_idx, values_only=True), None)
+        if not row:
+            continue
+        mapping: dict[str, int] = {}
+        for c_idx, h in enumerate(row):
+            key = _norm_header(h)
+            std = _lookup_header(key)
+            if std:
+                # prefer leftmost occurrence
+                mapping.setdefault(std, c_idx)
+        score = len(mapping)
+        has_required = "equipment_type" in mapping or "driver_full_name" in mapping
+        if has_required and score >= 3 and score > best[2]:
+            best = (mapping, r_idx, score)
+    return best[0], best[1]
+
+
 @router.post("/import", status_code=status.HTTP_200_OK)
 async def import_equipment(
     request: Request,
@@ -185,19 +423,39 @@ async def import_equipment(
     try:
         content = await file.read()
         wb = load_workbook(io.BytesIO(content), data_only=True)
-        ws = wb.active
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Could not read workbook: {exc}") from exc
 
-    header_row = next(ws.iter_rows(min_row=1, max_row=1, values_only=True), None)
-    if not header_row:
-        raise HTTPException(status_code=400, detail="Empty workbook")
-    header_map = {str(h).strip().lower(): i for i, h in enumerate(header_row) if h}
-    if "equipment_type" not in header_map:
+    # Pick the best worksheet across the workbook (some files have notes/sheets without data)
+    best_sheet = None
+    best_map: dict[str, int] = {}
+    best_header_row = 0
+    for sname in wb.sheetnames:
+        ws_candidate = wb[sname]
+        mapping, header_row_idx = _detect_header_row(ws_candidate)
+        if header_row_idx and len(mapping) > len(best_map):
+            best_sheet = ws_candidate
+            best_map = mapping
+            best_header_row = header_row_idx
+    if not best_sheet or not best_map:
         raise HTTPException(
             status_code=400,
             detail=(
-                "Missing required 'equipment_type' column. Expected headers: "
+                "Could not detect a header row. Make sure the sheet contains either "
+                "'equipment_type' or 'driver_full_name' headers (or their Arabic/English aliases). "
+                "Expected standard headers: " + ", ".join(EQUIPMENT_IMPORT_COLUMNS)
+            ),
+        )
+
+    ws = best_sheet
+    header_map = best_map
+    first_data_row = best_header_row + 1
+
+    if "equipment_type" not in header_map and "driver_full_name" not in header_map:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Missing required 'equipment_type' or 'driver_full_name' column. Expected headers: "
                 + ", ".join(EQUIPMENT_IMPORT_COLUMNS)
             ),
         )
@@ -226,14 +484,21 @@ async def import_equipment(
     skipped: list[dict] = []
     errors: list[dict] = []
 
-    for row_num, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+    for row_num, row in enumerate(
+        ws.iter_rows(min_row=first_data_row, values_only=True), start=first_data_row
+    ):
         if not row or all((v is None or (isinstance(v, str) and not v.strip())) for v in row):
             continue
         try:
             eq_type = _norm(cell(row, "equipment_type"))
-            if not eq_type:
-                errors.append({"row": row_num, "error": "Missing required 'equipment_type'"})
+            driver_name_check = _norm(cell(row, "driver_full_name"))
+            if not eq_type and not driver_name_check:
+                # Skip rows that have neither equipment_type nor a driver
+                # (these are typically continuation/notes rows)
                 continue
+            if not eq_type:
+                # Allow driver-only rows: create the driver but skip equipment
+                eq_type = None
 
             chassis = _norm(cell(row, "chassis_number"))
             plate = _norm(cell(row, "plate_number"))
@@ -307,6 +572,10 @@ async def import_equipment(
                         changed = True
                     if changed:
                         db.flush()
+
+            # If no equipment_type, only the driver/contractor were created.
+            if not eq_type:
+                continue
 
             # --- Equipment: dedup by chassis OR plate within same driver ---
             existing_eq = None
@@ -428,6 +697,27 @@ def update_equipment(
     db.commit()
     db.refresh(e)
     return _to_out(db, e)
+
+
+@router.post("/bulk-delete", status_code=status.HTTP_200_OK)
+def bulk_delete_equipment(
+    payload: BulkIds,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    current: Annotated[User, Depends(require_admin)],
+):
+    """Delete multiple equipment rows by id. Returns the count deleted."""
+    if not payload.ids:
+        return {"deleted": 0}
+    rows = db.query(Equipment).filter(Equipment.id.in_(payload.ids)).all()
+    deleted = 0
+    for e in rows:
+        eid = e.id
+        db.delete(e)
+        log_action(db, current, "delete", "equipment", eid, request=request)
+        deleted += 1
+    db.commit()
+    return {"deleted": deleted}
 
 
 @router.delete("/{eq_id}", status_code=status.HTTP_204_NO_CONTENT)
