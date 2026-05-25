@@ -8,6 +8,7 @@ import { Modal } from "../components/Modal";
 import { Table, type Column } from "../components/Table";
 import { Badge } from "../components/Badge";
 import { Card } from "../components/Card";
+import { DriverPicker } from "../components/DriverPicker";
 import { useI18n } from "../i18n/I18nContext";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/Toast";
@@ -202,8 +203,6 @@ export function ViolationsPage() {
   ], [t, lang, canEdit, isAdmin]);
 
   const selectedType = types.find((tp) => tp.id === form.violation_type_id);
-  // Filter driver list by contractor if a contractor filter is set in the form modal (helpful for big lists)
-  const driverOptions = drivers;
 
   return (
     <div className="space-y-5">
@@ -266,14 +265,19 @@ export function ViolationsPage() {
         </>}
       >
         <div className="grid gap-3 md:grid-cols-2">
-          <Select label={t("driver")} value={form.driver_id ?? ""} onChange={(e) => setForm({ ...form, driver_id: e.target.value === "" ? undefined : Number(e.target.value) })}>
-            <option value="">{t("select_driver")}</option>
-            {driverOptions.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.full_name}{d.contractor_name ? ` — ${d.contractor_name}` : ""}
-              </option>
-            ))}
-          </Select>
+          <DriverPicker
+            value={form.driver_id}
+            drivers={drivers}
+            onChange={(id, d) => {
+              // Pre-fill vehicle plate from the driver's first equipment, if not already set.
+              const firstPlate = d?.equipments?.find((e) => !!e.plate_number)?.plate_number || "";
+              setForm((f) => ({
+                ...f,
+                driver_id: id,
+                vehicle_plate: f.vehicle_plate && f.vehicle_plate.length > 0 ? f.vehicle_plate : firstPlate,
+              }));
+            }}
+          />
           <Select label={t("violation_type")} value={form.violation_type_id ?? ""} onChange={(e) => {
             const id = e.target.value === "" ? undefined : Number(e.target.value);
             const tp = types.find((t) => t.id === id);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search, Pencil, Trash2, FileText, RefreshCw, Download, ShieldCheck, Upload } from "lucide-react";
+import { Plus, Search, Pencil, Trash2, FileText, RefreshCw, Download, ShieldCheck, Upload, Trash } from "lucide-react";
 import { contractorsApi, driversApi } from "../api/endpoints";
 import type { Contractor, Driver, DriverStatus } from "../types";
 import { Button } from "../components/Button";
@@ -53,6 +53,8 @@ export function DriversPage() {
 
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [importing, setImporting] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   async function onFileChosen(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -63,12 +65,17 @@ export function DriversPage() {
       const r = await driversApi.importExcel(f);
       const errCount = r.errors?.length || 0;
       const skipCount = r.skipped?.length || 0;
-      const msg = `Imported ${r.created}. Skipped ${skipCount}. Errors ${errCount}.`;
+      const eqCount = r.created_equipment ?? 0;
+      const ctrCount = r.created_contractors ?? 0;
+      const msg = t("driver_import_summary")
+        .replace("{drv}", String(r.created))
+        .replace("{eq}", String(eqCount))
+        .replace("{ctr}", String(ctrCount))
+        .replace("{sk}", String(skipCount))
+        .replace("{er}", String(errCount));
       if (errCount > 0) {
         const firstErr = r.errors[0];
-        show("warning", `${msg} First error (row ${firstErr.row}): ${firstErr.error}`);
-      } else if (skipCount > 0) {
-        show("info", msg);
+        show("warning", `${msg} (row ${firstErr.row}: ${firstErr.error})`);
       } else {
         show("success", msg);
       }
@@ -77,6 +84,60 @@ export function DriversPage() {
       show("error", err?.response?.data?.detail || "Import failed");
     } finally {
       setImporting(false);
+    }
+  }
+
+  function toggleOne(d: Driver) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(d.id)) next.delete(d.id);
+      else next.add(d.id);
+      return next;
+    });
+  }
+  function toggleAll(visible: Driver[]) {
+    setSelected((prev) => {
+      const allHere = visible.every((d) => prev.has(d.id));
+      const next = new Set(prev);
+      if (allHere) {
+        for (const d of visible) next.delete(d.id);
+      } else {
+        for (const d of visible) next.add(d.id);
+      }
+      return next;
+    });
+  }
+  async function deleteSelected() {
+    const ids = Array.from(selected);
+    if (ids.length === 0) return;
+    const msg = t("delete_selected_confirm").replace("{n}", String(ids.length));
+    if (!confirm(msg)) return;
+    setBulkDeleting(true);
+    try {
+      const r = await driversApi.bulkDelete(ids);
+      show("success", t("bulk_delete_done").replace("{n}", String(r.deleted)));
+      setSelected(new Set());
+      await refresh();
+    } catch (e: any) {
+      show("error", e?.response?.data?.detail || "Bulk delete failed");
+    } finally {
+      setBulkDeleting(false);
+    }
+  }
+  async function deleteAllFiltered() {
+    if (rows.length === 0) return;
+    const msg = t("delete_all_filtered_confirm").replace("{n}", String(rows.length));
+    if (!confirm(msg)) return;
+    setBulkDeleting(true);
+    try {
+      const r = await driversApi.bulkDelete(rows.map((d) => d.id));
+      show("success", t("bulk_delete_done").replace("{n}", String(r.deleted)));
+      setSelected(new Set());
+      await refresh();
+    } catch (e: any) {
+      show("error", e?.response?.data?.detail || "Bulk delete failed");
+    } finally {
+      setBulkDeleting(false);
     }
   }
 
@@ -317,7 +378,36 @@ export function DriversPage() {
         </div>
       </Card>
 
-      <Table columns={cols} rows={rows} loading={loading} empty={t("no_data")} />
+      {isAdmin && (selected.size > 0 || rows.length > 0) && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2 text-xs">
+          <span className="text-slate-300">
+            {selected.size > 0
+              ? t("selected_count").replace("{n}", String(selected.size))
+              : t("import_safe_note")}
+          </span>
+          {selected.size > 0 && (
+            <>
+              <Button size="sm" variant="danger" icon={<Trash size={12} />} loading={bulkDeleting} onClick={deleteSelected}>
+                {t("delete_selected")} ({selected.size})
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>{t("cancel")}</Button>
+            </>
+          )}
+          {selected.size === 0 && rows.length > 0 && (
+            <Button size="sm" variant="ghost" icon={<Trash size={12} />} loading={bulkDeleting} onClick={deleteAllFiltered}>
+              {t("delete_all_filtered")} ({rows.length})
+            </Button>
+          )}
+        </div>
+      )}
+
+      <Table
+        columns={cols}
+        rows={rows}
+        loading={loading}
+        empty={t("no_data")}
+        selection={isAdmin ? { selectedIds: selected, onToggle: toggleOne, onToggleAll: toggleAll } : undefined}
+      />
 
       <Modal
         open={modalOpen}

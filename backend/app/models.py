@@ -102,7 +102,10 @@ class Driver(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
     violations: Mapped[list["Violation"]] = relationship(back_populates="driver", cascade="all, delete-orphan")
-    equipments: Mapped[list["Equipment"]] = relationship(back_populates="driver", cascade="all, delete-orphan")
+    # Equipment is managed independently from drivers (it has its own tab and
+    # may be reassigned). Deleting a driver should keep the equipment row and
+    # null out driver_id (matches the FK's ON DELETE SET NULL).
+    equipments: Mapped[list["Equipment"]] = relationship(back_populates="driver", passive_deletes=True)
 
 
 class Equipment(Base):
