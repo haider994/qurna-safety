@@ -422,22 +422,37 @@ async def import_equipment(
 
     try:
         content = await file.read()
-        wb = load_workbook(io.BytesIO(content), data_only=True)
+        # read_only=True streams cells lazily instead of loading the whole
+        # workbook (styles, data-validations, merged-cells) into memory.
+        # The user's WQ1 file otherwise pushes the worker above the 512MB
+        # Fly limit and the import is killed by the OOM-killer.
+        wb = load_workbook(
+            io.BytesIO(content), data_only=True, read_only=True
+        )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Could not read workbook: {exc}") from exc
 
-    # Pick the best worksheet across the workbook (some files have notes/sheets without data)
-    best_sheet = None
+    # Pick the best worksheet across the workbook (some files have notes/sheets without data).
+    # In read_only mode we keep just the chosen sheet name, then reopen so we have
+    # a fresh row-iterator (the detection iterator has already consumed rows).
+    best_sheet_name: str | None = None
     best_map: dict[str, int] = {}
     best_header_row = 0
     for sname in wb.sheetnames:
         ws_candidate = wb[sname]
         mapping, header_row_idx = _detect_header_row(ws_candidate)
         if header_row_idx and len(mapping) > len(best_map):
-            best_sheet = ws_candidate
+            best_sheet_name = sname
             best_map = mapping
             best_header_row = header_row_idx
-    if not best_sheet or not best_map:
+    # Re-open the workbook so the row iterator starts from the top.
+    try:
+        wb.close()
+    except Exception:
+        pass
+    wb = load_workbook(io.BytesIO(content), data_only=True, read_only=True)
+    best_sheet = wb[best_sheet_name] if best_sheet_name else None
+    if best_sheet is None or not best_map:
         raise HTTPException(
             status_code=400,
             detail=(
