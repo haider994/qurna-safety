@@ -32,6 +32,8 @@ export const usersApi = {
 
 export interface ImportResult {
   created: number;
+  created_contractors?: number;
+  created_equipment?: number;
   skipped: Array<{ row: number; name?: string; reason?: string }>;
   errors: Array<{ row: number; error: string }>;
 }
@@ -76,6 +78,8 @@ export const driversApi = {
     api.patch<Driver>(`/api/drivers/${id}`, data).then((r) => r.data),
   remove: (id: number) => api.delete(`/api/drivers/${id}`).then((r) => r.data),
   reinstate: (id: number) => api.post<Driver>(`/api/drivers/${id}/reinstate`).then((r) => r.data),
+  bulkDelete: (ids: number[]) =>
+    api.post<{ deleted: number }>("/api/drivers/bulk-delete", { ids }).then((r) => r.data),
   importExcel: (file: File) => {
     const form = new FormData();
     form.append("file", file);
@@ -97,6 +101,8 @@ export const equipmentApi = {
   update: (id: number, data: Partial<Equipment>) =>
     api.patch<Equipment>(`/api/equipment/${id}`, data).then((r) => r.data),
   remove: (id: number) => api.delete(`/api/equipment/${id}`).then((r) => r.data),
+  bulkDelete: (ids: number[]) =>
+    api.post<{ deleted: number }>("/api/equipment/bulk-delete", { ids }).then((r) => r.data),
   importExcel: (file: File) => {
     const form = new FormData();
     form.append("file", file);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search, Pencil, Trash2, FileText, RefreshCw, Upload, Truck } from "lucide-react";
+import { Plus, Search, Pencil, Trash2, FileText, RefreshCw, Upload, Truck, Trash } from "lucide-react";
 import { contractorsApi, driversApi, equipmentApi } from "../api/endpoints";
 import type { Contractor, Driver, Equipment } from "../types";
 import { Button } from "../components/Button";
@@ -64,6 +64,60 @@ export function EquipmentPage() {
 
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [importing, setImporting] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  function toggleOne(e: Equipment) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(e.id)) next.delete(e.id);
+      else next.add(e.id);
+      return next;
+    });
+  }
+  function toggleAll(visible: Equipment[]) {
+    setSelected((prev) => {
+      const allHere = visible.every((e) => prev.has(e.id));
+      const next = new Set(prev);
+      if (allHere) {
+        for (const e of visible) next.delete(e.id);
+      } else {
+        for (const e of visible) next.add(e.id);
+      }
+      return next;
+    });
+  }
+  async function deleteSelected() {
+    const ids = Array.from(selected);
+    if (ids.length === 0) return;
+    if (!confirm(t("delete_selected_confirm").replace("{n}", String(ids.length)))) return;
+    setBulkDeleting(true);
+    try {
+      const r = await equipmentApi.bulkDelete(ids);
+      show("success", t("bulk_delete_done").replace("{n}", String(r.deleted)));
+      setSelected(new Set());
+      await refresh();
+    } catch (e: any) {
+      show("error", e?.response?.data?.detail || "Bulk delete failed");
+    } finally {
+      setBulkDeleting(false);
+    }
+  }
+  async function deleteAllFiltered() {
+    if (rows.length === 0) return;
+    if (!confirm(t("delete_all_filtered_confirm").replace("{n}", String(rows.length)))) return;
+    setBulkDeleting(true);
+    try {
+      const r = await equipmentApi.bulkDelete(rows.map((x) => x.id));
+      show("success", t("bulk_delete_done").replace("{n}", String(r.deleted)));
+      setSelected(new Set());
+      await refresh();
+    } catch (e: any) {
+      show("error", e?.response?.data?.detail || "Bulk delete failed");
+    } finally {
+      setBulkDeleting(false);
+    }
+  }
 
   async function onFileChosen(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -262,7 +316,7 @@ export function EquipmentPage() {
                 <FileText size={14} /> {t("download_template")}
               </a>
               <input ref={fileRef} type="file" accept=".xlsx" className="hidden" onChange={onFileChosen} />
-              <Button variant="secondary" icon={<Upload size={14} />} loading={importing} onClick={() => fileRef.current?.click()}>
+              <Button variant="secondary" icon={<Upload size={14} />} loading={importing} onClick={() => fileRef.current?.click()} title={t("accept_original_excel")}>
                 {t("import_excel")}
               </Button>
             </>
@@ -272,6 +326,12 @@ export function EquipmentPage() {
           )}
         </div>
       </div>
+
+      {canEdit && (
+        <div className="rounded-md border border-indigo-500/20 bg-indigo-500/5 px-3 py-2 text-xs text-indigo-200">
+          {t("accept_original_excel")} <span className="mx-1 text-slate-500">|</span> {t("import_safe_note")}
+        </div>
+      )}
 
       <Card>
         <div className="grid gap-3 md:grid-cols-5">
@@ -298,7 +358,36 @@ export function EquipmentPage() {
         </div>
       </Card>
 
-      <Table columns={cols} rows={rows} loading={loading} empty={t("no_data")} />
+      {isAdmin && (selected.size > 0 || rows.length > 0) && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2 text-xs">
+          <span className="text-slate-300">
+            {selected.size > 0
+              ? t("selected_count").replace("{n}", String(selected.size))
+              : t("import_safe_note")}
+          </span>
+          {selected.size > 0 && (
+            <>
+              <Button size="sm" variant="danger" icon={<Trash size={12} />} loading={bulkDeleting} onClick={deleteSelected}>
+                {t("delete_selected")} ({selected.size})
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>{t("cancel")}</Button>
+            </>
+          )}
+          {selected.size === 0 && rows.length > 0 && (
+            <Button size="sm" variant="ghost" icon={<Trash size={12} />} loading={bulkDeleting} onClick={deleteAllFiltered}>
+              {t("delete_all_filtered")} ({rows.length})
+            </Button>
+          )}
+        </div>
+      )}
+
+      <Table
+        columns={cols}
+        rows={rows}
+        loading={loading}
+        empty={t("no_data")}
+        selection={isAdmin ? { selectedIds: selected, onToggle: toggleOne, onToggleAll: toggleAll } : undefined}
+      />
 
       <Modal
         open={modalOpen}
