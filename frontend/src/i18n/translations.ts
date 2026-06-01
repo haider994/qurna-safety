@@ -2,9 +2,9 @@ export type Lang = "en" | "ar";
 
 export const translations = {
   en: {
-    app_name: "West Qurna Safety",
+    app_name: "West Qurna 1 (WQ1) Safety",
     app_subtitle: "Driver Violation Tracking System",
-    field_name: "West Qurna Oil Field",
+    field_name: "West Qurna 1 (WQ1) Oil Field",
 
     // Nav
     nav_dashboard: "Dashboard",
@@ -97,6 +97,10 @@ export const translations = {
     linked_equipment: "Linked Equipment",
     manage_equipment_hint: "Manage equipment fully from the Equipment tab.",
     more: "more",
+    manual_status_override: "Status (manual override)",
+    manual_status_hint: "Status updates automatically when a violation is added. Admins can change it manually here; the new value sticks until the next automatic recompute.",
+    blacklisted_flag: "Blacklisted (manual)",
+    blacklisted_hint: "Forces the driver to BANNED regardless of violation count.",
 
     // Equipment
     equipment: "Equipment",
@@ -161,6 +165,9 @@ export const translations = {
     // Violations
     violations: "Violations",
     add_violation: "Add Violation",
+    import_violations: "Import Violations",
+    violations_template_hint: "You can upload the dedicated Violations template OR your Master WQ1 Traffic Violators Register directly - the system auto-detects 1st/2nd/3rd violation columns.",
+    violations_import_summary: "Created {n} violations across {drv} drivers. Skipped: no-driver {nd}, no-violation-row {nv}, duplicate {dup}, unknown-type {ut}.",
     edit_violation: "Edit Violation",
     driver: "Driver",
     violation_type: "Violation Type",
@@ -229,9 +236,9 @@ export const translations = {
     month: "Month",
   },
   ar: {
-    app_name: "سلامة غرب القرنة",
+    app_name: "سلامة غرب القرنة 1",
     app_subtitle: "نظام تتبع مخالفات السائقين",
-    field_name: "حقل غرب القرنة النفطي",
+    field_name: "حقل غرب القرنة 1",
 
     nav_dashboard: "لوحة التحكم",
     nav_drivers: "السائقون",
@@ -317,6 +324,10 @@ export const translations = {
     view_driver: "عرض",
     safety_induction_training_date: "تاريخ تدريب التوعية بالسلامة",
     linked_equipment: "المعدات المرتبطة",
+    manual_status_override: "الحالة (تعديل يدوي)",
+    manual_status_hint: "تتحدث الحالة آلياً عند تسجيل أي مخالفة، ويمكن للأدمن تغييرها مباشرة من هنا. القيمة الجديدة تبقى حتى تحديث آلي جديد.",
+    blacklisted_flag: "محظور (يدوي)",
+    blacklisted_hint: "يجبر السائق على حالة محظور بغض النظر عن عدد المخالفات.",
     manage_equipment_hint: "تتم إدارة المعدات بالكامل من تبويبة المعدات.",
     more: "المزيد",
 
@@ -380,6 +391,9 @@ export const translations = {
 
     violations: "المخالفات",
     add_violation: "إضافة مخالفة",
+    import_violations: "استيراد مخالفات",
+    violations_template_hint: "يمكنك رفع قالب المخالفات أو رفع ملف Master WQ1 Traffic Violators Register مباشرة، والنظام يكتشف تلقائياً أعمدة المخالفة الأولى / الثانية / الثالثة.",
+    violations_import_summary: "تم إنشاء {n} مخالفة لـ {drv} سائق. تم تخطي: بدون سائق مطابق {nd}، صفوف بدون مخالفة {nv}، مكررة {dup}، نوع غير معروف {ut}.",
     edit_violation: "تعديل المخالفة",
     driver: "السائق",
     violation_type: "نوع المخالفة",

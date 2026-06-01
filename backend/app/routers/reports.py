@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.auth import require_any
 from app.database import get_db
 from app.models import Contractor, Driver, User, Violation, ViolationType
+from app.pdf_fonts import ar, ensure_arabic_fonts
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
@@ -216,33 +217,38 @@ def driver_pdf(
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm,
                             topMargin=15 * mm, bottomMargin=15 * mm)
+    font_reg, font_bold = ensure_arabic_fonts()
     styles = getSampleStyleSheet()
     title = ParagraphStyle("title", parent=styles["Heading1"], alignment=TA_CENTER,
-                           textColor=colors.HexColor("#1F2937"))
-    sub = ParagraphStyle("sub", parent=styles["Heading3"], textColor=colors.HexColor("#374151"))
-    normal = styles["Normal"]
+                           textColor=colors.HexColor("#1F2937"),
+                           fontName=font_bold)
+    sub = ParagraphStyle("sub", parent=styles["Heading3"], textColor=colors.HexColor("#374151"),
+                         fontName=font_bold)
+    normal = ParagraphStyle("normal", parent=styles["Normal"], fontName=font_reg)
 
     story = []
-    story.append(Paragraph("West Qurna Oil Field - Driver Safety Report", title))
-    story.append(Paragraph("حقل غرب القرنة النفطي - تقرير سلامة السائق", title))
+    story.append(Paragraph("West Qurna 1 (WQ1) - Driver Safety Report", title))
+    story.append(Paragraph(ar("حقل غرب القرنة 1 - تقرير سلامة السائق"), title))
     story.append(Spacer(1, 8 * mm))
 
+    name_combo = d.full_name + (f"  ({d.full_name_ar})" if d.full_name_ar else "")
     info_data = [
-        ["Name / الاسم", d.full_name + (f"  ({d.full_name_ar})" if d.full_name_ar else "")],
-        ["National ID / الهوية الوطنية", d.national_id or "-"],
+        [ar("Name / الاسم"), ar(name_combo)],
+        [ar("National ID / الهوية الوطنية"), d.national_id or "-"],
         ["License #", d.license_number or "-"],
-        ["Nationality / الجنسية", d.nationality or "-"],
-        ["Phone / الهاتف", d.phone or "-"],
-        ["Contractor / المقاول", d.contractor.name if d.contractor else "-"],
-        ["Status / الحالة", d.status.value.upper()],
-        ["Blacklisted / محظور", "YES" if d.is_blacklisted else "NO"],
-        ["Total Violations / مجموع المخالفات", str(len(violations))],
+        [ar("Nationality / الجنسية"), ar(d.nationality or "-")],
+        [ar("Phone / الهاتف"), d.phone or "-"],
+        [ar("Contractor / المقاول"), ar(d.contractor.name if d.contractor else "-")],
+        [ar("Status / الحالة"), d.status.value.upper()],
+        [ar("Blacklisted / محظور"), "YES" if d.is_blacklisted else "NO"],
+        [ar("Total Violations / مجموع المخالفات"), str(len(violations))],
         ["Report Date", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")],
     ]
     t = Table(info_data, colWidths=[60 * mm, 110 * mm])
     t.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#E5E7EB")),
-        ("FONTNAME", (0, 0), (-1, -1), "Helvetica"),
+        ("FONTNAME", (0, 0), (-1, -1), font_reg),
+        ("FONTNAME", (0, 0), (0, -1), font_bold),
         ("FONTSIZE", (0, 0), (-1, -1), 10),
         ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#9CA3AF")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -254,7 +260,7 @@ def driver_pdf(
     story.append(t)
     story.append(Spacer(1, 8 * mm))
 
-    story.append(Paragraph("Violations History / سجل المخالفات", sub))
+    story.append(Paragraph(ar("Violations History / سجل المخالفات"), sub))
     story.append(Spacer(1, 3 * mm))
 
     if not violations:
@@ -263,12 +269,15 @@ def driver_pdf(
         header = ["#", "Date", "Type", "Severity", "Location", "Plate", "Action"]
         rows = [header]
         for i, v in enumerate(violations, start=1):
+            type_label = ""
+            if v.violation_type:
+                type_label = v.violation_type.name_en or v.violation_type.name_ar or v.violation_type.code
             rows.append([
                 str(i),
                 v.occurred_at.strftime("%Y-%m-%d %H:%M") if v.occurred_at else "",
-                v.violation_type.name_en if v.violation_type else "",
+                ar(type_label),
                 v.severity.value if v.severity else "",
-                (v.location or "")[:30],
+                ar((v.location or "")[:30]),
                 v.vehicle_plate or "",
                 v.triggered_status.value if v.triggered_status else "",
             ])
@@ -277,7 +286,8 @@ def driver_pdf(
         vt.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F2937")),
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTNAME", (0, 0), (-1, 0), font_bold),
+            ("FONTNAME", (0, 1), (-1, -1), font_reg),
             ("FONTSIZE", (0, 0), (-1, -1), 9),
             ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#9CA3AF")),
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F3F4F6")]),
@@ -287,10 +297,11 @@ def driver_pdf(
 
     story.append(Spacer(1, 10 * mm))
     story.append(Paragraph(
-        "Issued by the Safety Department - West Qurna Oil Field<br/>"
-        "صادر عن قسم السلامة - حقل غرب القرنة النفطي",
+        "Issued by the Safety Department - West Qurna 1 (WQ1)<br/>"
+        + ar("صادر عن قسم السلامة - حقل غرب القرنة 1"),
         ParagraphStyle("footer", parent=normal, alignment=TA_CENTER,
-                       textColor=colors.HexColor("#6B7280"), fontSize=9),
+                       textColor=colors.HexColor("#6B7280"), fontSize=9,
+                       fontName=font_reg),
     ))
 
     doc.build(story)
@@ -322,19 +333,22 @@ def contractor_pdf(
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm,
                             topMargin=15 * mm, bottomMargin=15 * mm)
+    font_reg, font_bold = ensure_arabic_fonts()
     styles = getSampleStyleSheet()
     title = ParagraphStyle("title", parent=styles["Heading1"], alignment=TA_CENTER,
-                           textColor=colors.HexColor("#1F2937"))
-    sub = ParagraphStyle("sub", parent=styles["Heading3"], textColor=colors.HexColor("#374151"))
-    normal = styles["Normal"]
+                           textColor=colors.HexColor("#1F2937"),
+                           fontName=font_bold)
+    sub = ParagraphStyle("sub", parent=styles["Heading3"], textColor=colors.HexColor("#374151"),
+                         fontName=font_bold)
+    normal = ParagraphStyle("normal", parent=styles["Normal"], fontName=font_reg)
     story = [
-        Paragraph("West Qurna Oil Field - Contractor Safety Report", title),
-        Paragraph("حقل غرب القرنة النفطي - تقرير سلامة المقاول", title),
+        Paragraph("West Qurna 1 (WQ1) - Contractor Safety Report", title),
+        Paragraph(ar("حقل غرب القرنة 1 - تقرير سلامة المقاول"), title),
         Spacer(1, 8 * mm),
     ]
 
     info = [
-        ["Contractor / المقاول", c.name + (f"  ({c.name_ar})" if c.name_ar else "")],
+        [ar("Contractor / المقاول"), ar(c.name + (f"  ({c.name_ar})" if c.name_ar else ""))],
         ["Contact Person", c.contact_person or "-"],
         ["Phone", c.contact_phone or "-"],
         ["Email", c.contact_email or "-"],
@@ -347,23 +361,26 @@ def contractor_pdf(
     t.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#E5E7EB")),
         ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#9CA3AF")),
+        ("FONTNAME", (0, 0), (-1, -1), font_reg),
+        ("FONTNAME", (0, 0), (0, -1), font_bold),
         ("FONTSIZE", (0, 0), (-1, -1), 10),
     ]))
     story.append(t)
     story.append(Spacer(1, 8 * mm))
 
-    story.append(Paragraph("Drivers Under This Contractor / السائقون التابعون", sub))
+    story.append(Paragraph(ar("Drivers Under This Contractor / السائقون التابعون"), sub))
     story.append(Spacer(1, 3 * mm))
 
     rows = [["#", "Driver", "License #", "Status", "Violations"]]
     for i, d in enumerate(drivers, start=1):
         v_count = db.query(_f.count(Violation.id)).filter(Violation.driver_id == d.id).scalar() or 0
-        rows.append([str(i), d.full_name, d.license_number or "-", d.status.value, str(int(v_count))])
+        rows.append([str(i), ar(d.full_name), d.license_number or "-", d.status.value, str(int(v_count))])
     dt = Table(rows, repeatRows=1, colWidths=[10 * mm, 70 * mm, 35 * mm, 30 * mm, 25 * mm])
     dt.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F2937")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTNAME", (0, 0), (-1, 0), font_bold),
+        ("FONTNAME", (0, 1), (-1, -1), font_reg),
         ("FONTSIZE", (0, 0), (-1, -1), 9),
         ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#9CA3AF")),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F3F4F6")]),
@@ -371,9 +388,10 @@ def contractor_pdf(
     story.append(dt)
     story.append(Spacer(1, 8 * mm))
     story.append(Paragraph(
-        "Issued by the Safety Department - West Qurna Oil Field",
+        "Issued by the Safety Department - West Qurna 1 (WQ1)",
         ParagraphStyle("footer", parent=normal, alignment=TA_CENTER,
-                       textColor=colors.HexColor("#6B7280"), fontSize=9),
+                       textColor=colors.HexColor("#6B7280"), fontSize=9,
+                       fontName=font_reg),
     ))
     doc.build(story)
     buf.seek(0)
