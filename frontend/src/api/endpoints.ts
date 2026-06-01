@@ -46,6 +46,20 @@ export interface EquipmentImportResult {
   errors: Array<{ row: number; error: string }>;
 }
 
+export interface ViolationImportResult {
+  created: number;
+  affected_drivers: number;
+  skipped: {
+    no_matching_driver: number;
+    no_violation_in_row: number;
+    duplicate_same_day: number;
+    unknown_type: number;
+  };
+  errors: Array<string | { row?: number; error?: string }>;
+  sheet?: string;
+  header_row?: number;
+}
+
 // ---- Contractors ----
 export const contractorsApi = {
   list: (params?: { q?: string; include_inactive?: boolean }) =>
@@ -156,6 +170,15 @@ export const violationsApi = {
   update: (id: number, data: Partial<Violation>) =>
     api.patch<Violation>(`/api/violations/${id}`, data).then((r) => r.data),
   remove: (id: number) => api.delete(`/api/violations/${id}`).then((r) => r.data),
+  importExcel: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api
+      .post<ViolationImportResult>("/api/violations/import", form, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
+      .then((r) => r.data);
+  },
 };
 
 // ---- Dashboard ----

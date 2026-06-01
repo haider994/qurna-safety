@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Plus, Pencil, Trash2, RefreshCw, Download, ShieldAlert } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Plus, Pencil, Trash2, RefreshCw, Download, ShieldAlert, Upload, FileText } from "lucide-react";
 import { contractorsApi, driversApi, violationsApi, violationTypesApi } from "../api/endpoints";
 import type { Contractor, Driver, Severity, Violation, ViolationType } from "../types";
 import { Button } from "../components/Button";
@@ -55,6 +55,43 @@ export function ViolationsPage() {
 
   const canEdit = user?.role === "admin" || user?.role === "data_entry";
   const isAdmin = user?.role === "admin";
+
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [importing, setImporting] = useState(false);
+
+  async function onFileChosen(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    setImporting(true);
+    try {
+      const r = await violationsApi.importExcel(f);
+      const errCount = r.errors?.length || 0;
+      const sk = r.skipped || { no_matching_driver: 0, no_violation_in_row: 0, duplicate_same_day: 0, unknown_type: 0 };
+      const summary = t("violations_import_summary")
+        .replace("{n}", String(r.created))
+        .replace("{drv}", String(r.affected_drivers))
+        .replace("{nd}", String(sk.no_matching_driver))
+        .replace("{nv}", String(sk.no_violation_in_row))
+        .replace("{dup}", String(sk.duplicate_same_day))
+        .replace("{ut}", String(sk.unknown_type));
+      if (errCount > 0) {
+        const firstErr = r.errors[0];
+        const errText = typeof firstErr === "string" ? firstErr : (firstErr?.error ?? "unknown");
+        show("warning", `${summary} | ${errText}`);
+      } else if (r.created === 0) {
+        show("info", summary);
+      } else {
+        show("success", summary);
+      }
+      await loadRefs();
+      await refresh();
+    } catch (err: any) {
+      show("error", err?.response?.data?.detail || "Import failed");
+    } finally {
+      setImporting(false);
+    }
+  }
 
   async function loadRefs() {
     const [d, c, vt] = await Promise.all([
@@ -211,14 +248,36 @@ export function ViolationsPage() {
           <h1 className="text-2xl font-bold text-slate-50 flex items-center gap-2"><ShieldAlert className="text-amber-400" size={22}/> {t("violations")}</h1>
           <p className="text-sm text-slate-400">{rows.length} {t("total").toLowerCase()}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <a href={apiDownloadUrl("/api/reports/violations.xlsx")} target="_blank" rel="noreferrer"
              className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-2 text-xs text-slate-100 hover:bg-slate-800">
             <Download size={14} /> {t("export_excel")}
           </a>
+          {canEdit && (
+            <>
+              <a
+                href={apiDownloadUrl("/api/violations/import-template.xlsx")}
+                target="_blank" rel="noreferrer"
+                title={t("download_template")}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-2 text-xs text-slate-100 hover:bg-slate-800"
+              >
+                <FileText size={14} /> {t("download_template")}
+              </a>
+              <input ref={fileRef} type="file" accept=".xlsx" className="hidden" onChange={onFileChosen} />
+              <Button variant="secondary" icon={<Upload size={14} />} loading={importing} onClick={() => fileRef.current?.click()} title={t("violations_template_hint")}>
+                {t("import_violations")}
+              </Button>
+            </>
+          )}
           {canEdit && <Button icon={<Plus size={16} />} onClick={openCreate}>{t("add_violation")}</Button>}
         </div>
       </div>
+
+      {canEdit && (
+        <div className="rounded-md border border-indigo-500/20 bg-indigo-500/5 px-3 py-2 text-xs text-indigo-200">
+          {t("violations_template_hint")} <span className="mx-1 text-slate-500">|</span> {t("import_safe_note")}
+        </div>
+      )}
 
       <Card>
         <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-6">
@@ -293,8 +352,8 @@ export function ViolationsPage() {
           {selectedType?.instant_ban && (
             <div className="md:col-span-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
               {lang === "ar"
-                ? "تنبيه: هذا النوع من المخالفات يؤدي إلى حظر فوري للسائق من حقل غرب القرنة."
-                : "Warning: This violation type will INSTANTLY BAN the driver from West Qurna field."}
+                ? "تنبيه: هذا النوع من المخالفات يؤدي إلى حظر فوري للسائق من حقل غرب القرنة 1."
+                : "Warning: This violation type will INSTANTLY BAN the driver from West Qurna 1 (WQ1) field."}
             </div>
           )}
           <Select label={t("severity")} value={form.severity ?? ""} onChange={(e) => setForm({ ...form, severity: e.target.value as Severity })}>

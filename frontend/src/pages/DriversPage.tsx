@@ -435,9 +435,37 @@ export function DriversPage() {
             <option value="">{t("no_contractor")}</option>
             {contractors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
+          {editing && user?.role === "admin" && (
+            <Select
+              label={t("manual_status_override")}
+              value={(form.status as string | undefined) ?? editing.status}
+              onChange={(e) => setForm({ ...form, status: e.target.value as DriverStatus })}
+            >
+              <option value="active">{t("status_active")}</option>
+              <option value="notice">{t("status_notice")}</option>
+              <option value="warning">{t("status_warning")}</option>
+              <option value="suspended">{t("status_suspended")}</option>
+              <option value="banned">{t("status_banned")}</option>
+            </Select>
+          )}
           <div className="md:col-span-2">
             <Input label={t("notes")} value={form.notes || ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           </div>
+          {editing && user?.role === "admin" && (
+            <div className="md:col-span-2 rounded-lg border border-slate-700/60 bg-slate-800/40 p-3">
+              <label className="flex items-center gap-2 text-sm text-slate-200">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-slate-600 bg-slate-900 text-indigo-500"
+                  checked={!!form.is_blacklisted}
+                  onChange={(e) => setForm({ ...form, is_blacklisted: e.target.checked })}
+                />
+                {t("blacklisted_flag")}
+              </label>
+              <div className="mt-1 text-[11px] text-slate-400">{t("blacklisted_hint")}</div>
+              <div className="mt-2 text-[11px] text-slate-500">{t("manual_status_hint")}</div>
+            </div>
+          )}
           {editing && editing.equipments && editing.equipments.length > 0 && (
             <div className="md:col-span-2 rounded-lg border border-slate-700/60 bg-slate-800/40 p-3">
               <div className="mb-2 text-sm font-medium text-slate-200">{t("linked_equipment")}</div>
